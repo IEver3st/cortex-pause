@@ -1,0 +1,294 @@
+PauseMinimap = {}
+
+local KVP = 'cortex-pause:minimap3d'
+local MASK_RADIUS = { square = 0.0, cortex = 0.03, leonida = 0.075 }
+local LAYOUT_MS = 1000
+local RESEND_MS = 5000
+local FEED_MS = 1000
+local IDLE_MS = 250
+local OPEN_LAYER = 2000
+local SEND_FPS_MIN = 20
+local SEND_FPS_MAX = 120
+local RADAR_LAYER = -10
+
+local alive = true
+local ready = false
+local preference = GetResourceKvpString(KVP)
+local rectKey = nil
+local rectSentAt = 0
+local zoom = nil
+local layerOpen = nil
+local hudQuiet = false
+
+local function settings()
+    return type(Config.Minimap) == 'table' and Config.Minimap or {}
+end
+
+function PauseMinimap.enabled()
+    if settings().enabled == false then return false end
+    if preference == '0' then return false end
+    if preference == '1' then return true end
+    return settings().default ~= false
+end
+
+function PauseMinimap.available()
+    return settings().enabled ~= false
+end
+
+function PauseMinimap.setEnabled(on)
+    preference = on and '1' or '0'
+    SetResourceKvp(KVP, preference)
+    rectKey = nil
+    return PauseMinimap.enabled()
+end
+
+local ZOOM_OFFSETS = { close = 0.45, standard = 0.0, far = -0.55 }
+local PREFS = {
+    minimapZoom = { default = 'standard', choices = ZOOM_OFFSETS },
+    minimapSpeedZoom = { default = true },
+    minimapNorthUp = { default = false },
+}
+local PREF_ORDER = { 'minimapZoom', 'minimapSpeedZoom', 'minimapNorthUp' }
+local prefs = {}
+
+local function prefDefault(key)
+    local spec = PREFS[key]
+    local configured = settings()[key]
+    if spec.choices then
+        return type(configured) == 'string' and spec.choices[configured] and configured or spec.default
+    end
+    if type(configured) == 'boolean' then return configured end
+    return spec.default
+end
+
+for _, key in ipairs(PREF_ORDER) do
+    local stored = GetResourceKvpString('cortex-pause:' .. key)
+    if PREFS[key].choices then
+        prefs[key] = stored and PREFS[key].choices[stored] and stored or prefDefault(key)
+    elseif stored == '1' or stored == '0' then
+        prefs[key] = stored == '1'
+    else
+        prefs[key] = prefDefault(key)
+    end
+end
+
+function PauseMinimap.prefs()
+    local values, defaults = {}, {}
+    for _, key in ipairs(PREF_ORDER) do
+        values[key], defaults[key] = prefs[key], prefDefault(key)
+    end
+    return values, defaults
+end
+
+function PauseMinimap.setPref(key, value)
+    local spec = PREFS[key]
+    if not spec then return false end
+    if spec.choices then
+        if type(value) ~= 'string' or not spec.choices[value] then return false end
+        SetResourceKvp('cortex-pause:' .. key, value)
+    else
+        if type(value) ~= 'boolean' then return false end
+        SetResourceKvp('cortex-pause:' .. key, value and '1' or '0')
+    end
+    prefs[key] = value
+    return true
+end
+
+function PauseMinimap.layer(open)
+    layerOpen = open == true
+    if SetNuiZindex then pcall(SetNuiZindex, open and OPEN_LAYER or RADAR_LAYER) end
+end
+
+local function holdLayer()
+    if layerOpen == false then PauseMinimap.layer(false) end
+end
+
+function PauseMinimap.ready()
+    PauseMinimap.layer(LocalPlayer.state.cortexPauseOpen == true or PauseMap.isOpen())
+    ready = true
+    rectKey = nil
+    PauseMap.forget()
+end
+
+local function stockLayout()
+    local width, height = GetActiveScreenResolution()
+    local aspect = GetAspectRatio(false)
+    local inset = 0.05 * math.abs(GetSafeZoneSize() - 1.0) * 10
+    local mapWidth = 1.0 / (4 * math.max(0.1, aspect))
+    local mapHeight = 1.0 / 5.674
+    return {
+        left = inset, top = 1.0 - inset - mapHeight, width = mapWidth, height = mapHeight, radius = 0.0,
+        shown = not IsRadarHidden(), aspect = width / math.max(1, height),
+    }
+end
+
+local function layout()
+    if GetResourceState('cortex-hud') ~= 'started' then return stockLayout() end
+    local ok, radar = pcall(function() return exports['cortex-hud']:getRadarLayout() end)
+    if not ok or type(radar) ~= 'table' or type(radar.rect) ~= 'table' or type(radar.screen) ~= 'table' then return nil end
+    local rect, screen = radar.rect, radar.screen
+    local width, height = math.max(1, screen.width or 1920), math.max(1, screen.height or 1080)
+    local trim = type(radar.calibration) == 'table' and radar.calibration or {}
+    local unit = height / 1080
+    local function edge(name)
+        return math.max(-64, math.min(64, tonumber(trim[name]) or 0)) * unit
+    end
+    local left, top = rect.left - edge('left'), rect.top - edge('top')
+    local wide, tall = rect.width + edge('left') + edge('right'), rect.height + edge('top') + edge('bottom')
+    return {
+        left = left / width, top = top / height, width = wide / width, height = tall / height,
+        radius = (MASK_RADIUS[radar.mask] or 0.0) * tall / height, shown = radar.shown == true,
+    }
+end
+
+local function sendRect(current, now)
+    local key = current and ('%.4f|%.4f|%.4f|%.4f|%.4f'):format(current.left, current.top, current.width, current.height, current.radius) or 'off'
+    if key == rectKey and now - rectSentAt < RESEND_MS then return end
+    rectKey = key
+    rectSentAt = now
+    if not current then
+        SendNUIMessage({ action = 'map:miniRect', data = { on = false } })
+        return
+    end
+    SendNUIMessage({ action = 'map:miniRect', data = {
+        on = true, left = current.left, top = current.top, width = current.width, height = current.height, radius = current.radius,
+    } })
+end
+
+local function visible(current)
+    if not current.shown or IsPauseMenuActive() or IsNuiFocused() or IsBigmapActive() or IsScreenFadedOut() then return false end
+    if LocalPlayer.state.cortexPauseOpen == true or PauseMap.isOpen() then return false end
+    return true
+end
+
+local function targetZoom(ped)
+    local options = settings()
+    local foot = tonumber(options.zoomOnFoot) or 17.2
+    local vehicle = GetVehiclePedIsIn(ped, false)
+    local offset = ZOOM_OFFSETS[prefs.minimapZoom] or 0.0
+    if vehicle == 0 then return foot + offset, ped, false end
+    local slow = tonumber(options.zoomDriving) or 17.0
+    local fast = tonumber(options.zoomFast) or 16.3
+    local speed = prefs.minimapSpeedZoom and math.min(1.0, GetEntitySpeed(vehicle) / 42.0) or 0.0
+    return slow + (fast - slow) * speed + offset, vehicle, true
+end
+
+local function quietHud(on, force)
+    if hudQuiet == on and not force then return end
+    hudQuiet = on
+    if GetResourceState('cortex-hud') ~= 'started' then return end
+    pcall(function() exports['cortex-hud']:setRadarQuiet(on) end)
+end
+
+local hudNorth = false
+
+local function northHud(on, force)
+    if hudNorth == on and not force then return end
+    hudNorth = on
+    if GetResourceState('cortex-hud') ~= 'started' then return end
+    pcall(function() exports['cortex-hud']:setRadarNorthUp(on) end)
+end
+
+CreateThread(function()
+    local current = nil
+    local nextLayout, nextFeed = 0, 0
+    local wasVisible = false
+    local sentAt = 0
+    while alive do
+        local now = GetGameTimer()
+        if not ready then
+            Wait(500)
+        elseif not PauseMinimap.enabled() then
+            if rectKey ~= 'off' then sendRect(nil, now) end
+            wasVisible = false
+            quietHud(false)
+            northHud(false)
+            Wait(1000)
+        else
+            if now >= nextLayout then
+                nextLayout = now + LAYOUT_MS
+                current = layout()
+                sendRect(current, now)
+                holdLayer()
+                quietHud(current ~= nil)
+                northHud(current ~= nil and prefs.minimapNorthUp == true)
+            end
+            local show = current ~= nil and visible(current)
+            if show then
+                local ped = PlayerPedId()
+                local target, mover, driving = targetZoom(ped)
+                zoom = target
+                if not wasVisible or now >= nextFeed then
+                    nextFeed = now + FEED_MS
+                    if not wasVisible then
+                        holdLayer()
+                        PauseMap.forget()
+                    end
+                    SendNUIMessage({ action = 'map:feed', data = PauseMap.feed(false) })
+                end
+                local rate = math.max(SEND_FPS_MIN, math.min(SEND_FPS_MAX, tonumber(settings().fps) or 90))
+                if not wasVisible or now - sentAt >= math.floor(1000 / rate) then
+                    sentAt = now
+                    local coords = GetEntityCoords(mover)
+                    local velocity = GetEntityVelocity(mover)
+                    SendNUIMessage({ action = 'map:mini', data = {
+                        v = true, t = now, x = coords.x, y = coords.y, pz = coords.z, vx = velocity.x, vy = velocity.y, h = GetEntityHeading(ped),
+                        b = prefs.minimapNorthUp and 0.0 or GetGameplayCamRot(2).z, z = zoom, d = driving and not prefs.minimapNorthUp,
+                    } })
+                end
+                wasVisible = true
+                Wait(0)
+            else
+                if wasVisible then SendNUIMessage({ action = 'map:mini', data = { v = false } }) end
+                wasVisible = false
+                Wait(IDLE_MS)
+            end
+        end
+    end
+end)
+
+local promptOn = false
+local promptLift = 0.0
+
+local function hudPrompt(on, lift, force)
+    lift = on and math.max(0.0, math.min(0.25, tonumber(lift) or 0.0)) or 0.0
+    if promptOn == on and promptLift == lift and not force then return end
+    promptOn, promptLift = on, lift
+    if GetResourceState('cortex-hud') ~= 'started' then return end
+    pcall(function() exports['cortex-hud']:setRadarPrompt(on, lift) end)
+end
+
+RegisterNUICallback('mapTurn', function(data, cb)
+    local on = type(data) == 'table' and data.on == true
+    hudPrompt(on, on and data.lift or 0.0)
+    cb({ ok = true })
+end)
+
+RegisterNUICallback('mapStreet', function(data, cb)
+    local x, y = type(data) == 'table' and tonumber(data.x), type(data) == 'table' and tonumber(data.y)
+    if not x or not y then cb({ ok = false }); return end
+    local street = GetStreetNameAtCoord(x + 0.0, y + 0.0, (tonumber(data.z) or 0) + 0.0)
+    cb({ ok = true, name = street ~= 0 and GetStreetNameFromHashKey(street) or '' })
+end)
+
+AddEventHandler('onClientResourceStart', function(resource)
+    if resource ~= 'cortex-hud' then return end
+    SetTimeout(2000, function()
+        if promptOn then hudPrompt(promptOn, promptLift, true) end
+        if hudQuiet then quietHud(hudQuiet, true) end
+        if hudNorth then northHud(hudNorth, true) end
+    end)
+end)
+
+AddEventHandler('onResourceStop', function(resource)
+    if resource ~= GetCurrentResourceName() then return end
+    alive = false
+    hudPrompt(false, 0.0)
+    quietHud(false)
+    northHud(false)
+end)
+
+function PauseMinimap.debugState()
+    local current = layout()
+    return { enabled = PauseMinimap.enabled(), ready = ready, layout = current, visible = current and visible(current) or false, zoom = zoom }
+end
