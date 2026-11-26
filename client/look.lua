@@ -4,7 +4,7 @@ local PREFIX = 'cortex-pause:'
 local BUILT_IN = { map = true, character = true, server = true, store = true, help = true, settings = true, leave = true }
 local OPENS = { map = true, settings = true, store = true, leave = true }
 local SPECS = {
-    pauseDesign = { config = 'design', default = 'cortex', choices = { cortex = true, leonida = true } },
+    pauseDesign = { config = 'design', default = 'cortex', choices = { cortex = true, leonida = true }, aliases = { tabbed = 'leonida' } },
     pauseMirror = { config = 'mirror', default = false },
     pauseBackdrop = { config = 'backdrop', default = 'blurred', choices = { blurred = true, sharp = true, dimmed = true } },
     pauseHideMoney = { config = 'hideMoney', default = false },
@@ -20,11 +20,17 @@ local function configured()
     return type(Config.Look) == 'table' and Config.Look or {}
 end
 
+local function normalizeChoice(spec, value)
+    if type(value) ~= 'string' then return nil end
+    if spec.aliases and spec.aliases[value] then value = spec.aliases[value] end
+    return spec.choices[value] and value or nil
+end
+
 local function fallback(key)
     local spec = SPECS[key]
     local value = configured()[spec.config]
     if spec.choices then
-        return type(value) == 'string' and spec.choices[value] and value or spec.default
+        return normalizeChoice(spec, value) or spec.default
     end
     if type(value) == 'boolean' then return value end
     return spec.default
@@ -33,7 +39,7 @@ end
 for _, key in ipairs(ORDER) do
     local stored = GetResourceKvpString(PREFIX .. key)
     if SPECS[key].choices then
-        values[key] = stored and SPECS[key].choices[stored] and stored or fallback(key)
+        values[key] = normalizeChoice(SPECS[key], stored) or fallback(key)
     elseif stored == '1' or stored == '0' then
         values[key] = stored == '1'
     else
@@ -203,7 +209,8 @@ function PauseLook.set(key, value)
     local spec = SPECS[key]
     if not spec or locked(key) then return false end
     if spec.choices then
-        if type(value) ~= 'string' or not spec.choices[value] then return false end
+        value = normalizeChoice(spec, value)
+        if not value then return false end
         SetResourceKvp(PREFIX .. key, value)
     else
         if type(value) ~= 'boolean' then return false end

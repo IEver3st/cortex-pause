@@ -3,7 +3,7 @@ game 'gta5'
 lua54 'yes'
 
 author 'GSDMODS/CORTEX'
-description 'Cortex Pause: a GTA VI style pause screen, map and settings hub'
+description 'Cortex Pause: a modern pause screen, 3D city map and settings hub'
 version '1.0.0'
 
 shared_scripts {

@@ -7,7 +7,7 @@ All notable changes to cortex-pause are listed here. Versions follow semantic ve
 First release.
 
 ### Added
-- A pause menu that replaces GTA's on Escape: Map, Character, Server, Store, Help, Settings and Leave, in two designs (Cortex down one side, Leonida in tabs across the top), mirrored if you like, over a blurred, sharp or dimmed world. `Config.ReplaceNative = false` keeps GTA's menu.
+- A pause menu that replaces GTA's on Escape: Map, Character, Server, Store, Help, Settings and Leave, in two designs (Cortex down one side, Tabbed across the top), mirrored if you like, over a blurred, sharp or dimmed world. `Config.ReplaceNative = false` keeps GTA's menu.
 - A full 3D map of Los Santos on P, with buildings, roads and terrain, a 2D view, search, place categories and routes from any place or blip. Other resources add their own places with `addPlace`.
 - A Character page with your portrait, ID card, job, gang, licences and money, and a pose picker with Cortex Multicharacter and Cortex Emote Studio. Hide my money keeps cash and bank off every page.
 - A Server page with players online, your ID, uptime, duty counts and the server's links.
