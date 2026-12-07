@@ -18,6 +18,18 @@ Config.Look = {
     backdrop = 'blurred',
     hideMoney = false,
     openOn = 'menu',
+    anim = 'map',
+}
+
+Config.AdminAce = 'cortex.pause.admin'
+
+Config.AdminGroups = { 'admin', 'god' }
+
+Config.Map = {
+    style = 'auto',
+    waypointColor = 'accent',
+    buildings = true,
+    zoomSpeed = 'normal',
 }
 
 Config.Art = nil
@@ -37,9 +49,19 @@ Config.DutyCounts = {
     { label = 'Mechanics', job = 'mechanic' },
 }
 
+Config.News = {
+    { id = 'welcome', tag = 'Update', date = 'Today', title = 'Welcome to the city', body = 'Press Escape to browse your character, server status, guides, and settings. Press P for the full 3D city map.' },
+}
+
+Config.Rules = {
+    { id = 'respect', title = 'Respect other players', body = 'Keep roleplay constructive. Harassment, slurs, and out-of-character toxicity are not allowed.' },
+    { id = 'rdm', title = 'No RDM or VDM', body = 'Do not attack or run over players without clear roleplay initiation and reason.' },
+    { id = 'ic', title = 'Stay in character', body = 'Keep OOC chatter out of voice. Use /report or open a Discord ticket if something goes wrong.' },
+}
+
 Config.Help = {
     { title = 'Getting started', body = 'Press Z to look at your HUD. F1 opens the radial menu and Tab your inventory.' },
-    { title = 'Rules', body = 'Respect other players. No random deathmatch. Stay in character.' },
+    { title = 'Map shortcuts', body = 'Press T on the map to switch styles, L to hide the legend, V for 2D/3D view, and G for the standard GTA map.' },
     { title = 'Report a problem', body = 'Use /report in chat, or open a ticket on our Discord.' },
 }
 

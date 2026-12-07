@@ -2,6 +2,7 @@ local RESOURCE = GetCurrentResourceName()
 local LANDING = {
     game = GetHashKey('FE_MENU_VERSION_LANDING_MENU'),
     keys = GetHashKey('FE_MENU_VERSION_LANDING_KEYMAPPING_MENU'),
+    map = GetHashKey('FE_MENU_VERSION_MP_PAUSE'),
 }
 local PAUSE_CONTROLS = { { 0, 199, target = 'map' }, { 0, 200, target = 'home' } }
 local PAD_INPUTS = { { 188, 'up' }, { 187, 'down' }, { 189, 'left' }, { 190, 'right' },
@@ -58,6 +59,11 @@ local function shownCharacter()
 end
 
 local function snapshot()
+    local content = PauseBlips and PauseBlips.content() or {
+        news = Config.News or {},
+        rules = Config.Rules or {},
+        guides = Config.Help or {},
+    }
     return {
         generation = generation,
         brand = PauseData.brand(),
@@ -66,11 +72,23 @@ local function snapshot()
         character = shownCharacter(),
         place = PauseData.place(),
         server = serverInfo,
-        help = Config.Help,
+        isAdmin = PauseBlips and PauseBlips.isAdmin() or false,
+        news = content.news,
+        rules = content.rules,
+        help = content.guides,
         links = Config.Links,
         store = type(Config.StoreUrl) == 'string' and Config.StoreUrl or nil,
         locale = Locale,
     }
+end
+
+local function syncAnim()
+    if not PauseAnim then return end
+    if (mode == 'home' or mode == 'map' or mode == 'settings') and not PauseStage.active() then
+        PauseAnim.start(PauseLook.get('pauseAnim'))
+    else
+        PauseAnim.stop()
+    end
 end
 
 local LAYER_DROP_MS = 320
@@ -154,6 +172,7 @@ local function enterHome(fresh, focus)
         if mode == 'home' then SendNUIMessage({ action = 'pause:portrait', data = { url = url } }) end
     end)
     holdWorld()
+    syncAnim()
     publishState()
 end
 
@@ -173,6 +192,7 @@ local function enterSettings(fresh)
     hold()
     SendNUIMessage({ action = 'settings:open', data = page })
     holdWorld()
+    syncAnim()
     publishState()
     return true
 end
@@ -189,6 +209,7 @@ PauseKeys.bind(function() return alive and mode == 'settings' and generation or 
 local function close(handoff)
     if mode == 'closed' then return end
     PauseGame.rest()
+    if PauseAnim then PauseAnim.stop() end
     pageKey = nil
     if handoff == true then PauseStage.yield() else PauseStage.hide(true) end
     if PauseMap.isOpen() then
@@ -239,6 +260,15 @@ local function leaveMap(reason)
     if not alive or mode ~= 'map' then return end
     local target = turnTarget
     turnTarget = nil
+    if reason == 'native' then
+        close()
+        SetTimeout(50, function()
+            if alive and mode == 'closed' then
+                ActivateFrontendMenu(LANDING.map, false, -1)
+            end
+        end)
+        return
+    end
     if reason == 'back' and (target or not PauseLook.leonida()) then
         enterHome(false, target or 'map')
     else
@@ -246,7 +276,7 @@ local function leaveMap(reason)
     end
 end
 
-local function openMap(direct)
+local function openMap(direct, opts)
     if mode ~= 'home' and not (direct == true and mode == 'closed') then return false end
     PauseStage.hide(true)
     music(true)
@@ -256,19 +286,20 @@ local function openMap(direct)
     generation = generation + 1
     pageKey = newKey()
     turnTarget = nil
+    syncAnim()
     publishState()
     SendNUIMessage({ action = 'pause:glance', data = PauseLook.glance() })
-    if PauseMap.open(leaveMap, generation, pageKey) then return true end
+    if PauseMap.open(leaveMap, generation, pageKey, opts) then return true end
     enterHome(direct == true)
     return false
 end
 
-local function open(target)
+local function open(target, opts)
     if not alive or mode ~= 'closed' or GetGameTimer() < nextOpenAt or busy() then return false end
     if not nuiReady then return false end
     PlaySoundFrontend(-1, 'SELECT', 'HUD_FRONTEND_DEFAULT_SOUNDSET', true)
     if target == 'map' then
-        openMap(true)
+        openMap(true, opts)
     else
         enterHome(true)
     end
@@ -314,6 +345,7 @@ local function openLanding(kind, pane)
         end
     end
     PauseStage.hide(true)
+    if PauseAnim then PauseAnim.stop() end
     mode = 'landing'
     setFocus(false)
     SendNUIMessage({ action = 'pause:hide' })
@@ -361,6 +393,7 @@ local function openLibrary()
     libraryFrom = mode
     PauseGame.rest()
     PauseStage.hide(true)
+    if PauseAnim then PauseAnim.stop() end
     mode = 'library'
     libraryNative = false
     libraryToken = libraryToken + 1
@@ -455,9 +488,13 @@ RegisterNUICallback('pauseStage', function(data, cb)
         return
     end
     if data.on == true then
-        cb({ live = PauseStage.show(PauseLook.pedSide()) })
+        if PauseAnim then PauseAnim.stop() end
+        local live = PauseStage.show(PauseLook.pedSide())
+        if not live then syncAnim() end
+        cb({ live = live })
     else
         PauseStage.hide(false)
+        syncAnim()
         cb({ live = false })
     end
 end)
@@ -607,8 +644,22 @@ RegisterNetEvent('cortex-pause:client:info', function(info)
     if mode == 'home' then SendNUIMessage({ action = 'pause:server', data = info }) end
 end)
 
+AddEventHandler('cortex-pause:lookChanged', function(key)
+    if key == 'pauseAnim' then syncAnim() end
+end)
+
 RegisterCommand('cortexpausemenu', function() open('home') end, false)
 RegisterCommand('cortexpausemap', function() open('map') end, false)
+RegisterCommand('blipcreator', function()
+    if not PauseBlips or not PauseBlips.isAdmin() then return end
+    if mode == 'map' then
+        SendNUIMessage({ action = 'map:creator', data = { open = true } })
+    elseif mode == 'home' then
+        openMap(false, { openCreator = true })
+    else
+        open('map', { openCreator = true })
+    end
+end, false)
 
 exports('open', function() return open('home') end)
 exports('openMap', function() return open('map') end)
@@ -655,6 +706,7 @@ AddEventHandler('onResourceStop', function(resource)
     if resource == 'cortex-lib' and mode == 'library' then SetTimeout(0, returnFromLibrary) end
     if resource ~= RESOURCE then return end
     alive = false
+    if PauseAnim then PauseAnim.stop() end
     PauseGame.stop()
     PauseKeys.release()
     if PauseMap.isOpen() then PauseMap.close('stopped') end

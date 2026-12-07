@@ -1,14 +1,14 @@
 # Cortex Pause
 
-[![Cortex Pause](https://raw.githubusercontent.com/IEver3st/gsd-tebex-media/main/heroes/pause.jpg)](https://gsdmods.com/scripts/cortex-pause?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause)
+[![Cortex Pause](https://raw.githubusercontent.com/IEver3st/gsd-tebex-media/main/heroes/pause.jpg)](https://gsdmods.com/scripts/cortex-pause?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause-1-1)
 
-**[Download Latest Release (v1.0.0)](https://github.com/IEver3st/cortex-pause/releases/latest)** · [Product Page](https://gsdmods.com/scripts/cortex-pause?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause) · [All 36 Cortex Scripts](https://gsdmods.com/scripts?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause) · [Docs](https://gsdmods.com/docs?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause) · [Discord](https://discord.com/invite/gsdmods)
+**[Download Latest Release (v1.1.0)](https://github.com/IEver3st/cortex-pause/releases/latest)** · [Product Page](https://gsdmods.com/scripts/cortex-pause?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause-1-1) · [All Cortex Scripts](https://gsdmods.com/scripts?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause-1-1) · [Docs](https://gsdmods.com/docs?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause-1-1) · [Discord](https://discord.com/invite/gsdmods)
 
-> **Free direct download — no Tebex checkout or Asset Escrow required.** Download the ready-to-drop `cortex-pause-1.0.0.zip` from [GitHub Releases](https://github.com/IEver3st/cortex-pause/releases/latest) and extract `cortex-pause` into your FiveM `resources/` folder.
+> **Free direct download, no Tebex checkout or Asset Escrow required.** Download the ready-to-drop `cortex-pause` zip from [GitHub Releases](https://github.com/IEver3st/cortex-pause/releases/latest) and extract `cortex-pause` into your FiveM `resources/` folder.
 
-Version 1.0.0
+Version 1.1.0
 
-A pause screen built for roleplay servers. Escape opens a menu with your character, the server and your settings; P opens a full 3D map of Los Santos with search, categories and routes. Out of the menu, an optional 3D minimap replaces the GTA radar.
+A pause screen and 3D city map built for roleplay servers. Escape opens a menu with your character, live server status, news, rules, guides, and settings over the world behind you; P opens a full 3D map of Los Santos with 6 styles, custom waypoint colours, hover labels, an in-game admin Blip Manager, and full player and script job GPS routing. Out of the menu, an optional 3D minimap replaces the GTA radar.
 
 ## Requirements
 
@@ -16,50 +16,72 @@ A pause screen built for roleplay servers. Escape opens a menu with your charact
 
 Optional, picked up when they are started:
 
-- Qbox (`qbx_core`): duty counts on the Server page, and the job, gang, licences and money on the Character page.
+- Qbox (`qbx_core`): duty counts on the Server page, admin group checks, job-only blips, and job, gang, licences, and money on the Character page (QBCore job and permission checks are also supported for admin tools and job-only blips).
 - `cortex-hud`: the pause menu hides the HUD while it is open, and the 3D minimap sits in the HUD's radar frame. The 3D minimap needs the Cortex HUD update after 3.0.0; with Cortex HUD 3.0.0 the HUD's own radar stays and everything else works.
 - `cortex-multicharacter` and `cortex-emotemenu`: the pose picker on the Character page.
 
 ## Install
 
-1. Put the `cortex-pause` folder in your resources. Do not rename it, and do not delete or move the `.fxap` file inside it.
-2. In `server.cfg`, start it after cortex-lib, and after cortex-hud if you run it:
+1. Download the release zip and place the `cortex-pause` folder in your `resources/` directory. Do not rename the folder. (If you installed the optional Cfx.re portal mirror, keep its `.fxap` file inside the folder.)
+2. In `server.cfg`, start it after `cortex-lib`, and after `cortex-hud` if you run it:
 
-```
+```cfg
 ensure cortex-lib
 ensure cortex-hud
 ensure cortex-pause
 ```
 
-There is no database and nothing to import. The server name on the menu comes from `sv_projectName` (or `sv_hostname`).
+3. Optional: grant admin access to the in-game Blip Manager (`F2` / `/blipcreator`) and live News, Rules, and Guides editors via ACE permission or framework group:
+
+```cfg
+add_ace group.admin cortex.pause.admin allow
+```
+
+There is no database and nothing to import. Custom blips, overrides, and live content save to `data/blips.json` and `data/content.json`. The server name on the menu comes from `sv_projectName` (or `sv_hostname`).
 
 ## Configure
 
-Everything a server owner changes is in `config.lua`, which is left readable. Text is in `locales/en.lua`.
+Everything a server owner changes is in `config.lua`. Text is in `locales/en.lua`.
 
 | Setting | What it does |
 |---|---|
 | `Config.ReplaceNative` | `true` opens Cortex Pause on the GTA pause keys. `false` leaves GTA's pause menu alone; the commands and exports still open Cortex Pause. |
 | `Config.Brand` | The mark on the menu: an `image` (https URL), or a `monogram` of up to 3 letters, plus a `name` and `color`. |
 | `Config.Menu` | Which pages the menu lists and in what order: `map`, `character`, `server`, `store`, `help`, `settings`, `leave`. |
-| `Config.Look` | Defaults for each player: `design` (`cortex` or `tabbed`), `mirror`, `backdrop` (`blurred`, `sharp` or `dimmed`), `hideMoney`, and `openOn` (`menu` or `map`). `lockDesign = true` stops players changing the design. |
+| `Config.Look` | Defaults for each player: `design` (`cortex` or `tabbed`), `lockDesign`, `mirror`, `backdrop` (`blurred`, `sharp` or `dimmed`), `hideMoney`, `openOn` (`menu` or `map`), and `anim` (`off`, `map`, `tablet`, `phone`, `clipboard`). |
+| `Config.AdminAce`, `Config.AdminGroups` | Permission gate for the in-game Blip Manager and live News, Rules, and Guides editors. Fails closed by default (`cortex.pause.admin`, `{ 'admin', 'god' }`). |
+| `Config.Map` | Default map preferences: `style` (`auto`, `light`, `dark`, `silver`, `atlas`, `colour`), `waypointColor` (`accent`, preset name, or `#rrggbb`), `buildings` (`true`/`false`), and `zoomSpeed` (`slow`, `normal`, `fast`). |
 | `Config.Art` | Background art behind the menu: one https URL, or a table with a `default` and one per page (`{ default = '...', map = '...' }`). `nil` shows the world behind the menu. |
 | `Config.StoreUrl`, `Config.Links` | The Store page and the links on the Server page. They open in the player's browser. |
 | `Config.DutyCounts` | The counts on the Server page, by duty type (`leo`, `ems`) or by job name. |
-| `Config.Help` | The cards on the Help page. |
+| `Config.News`, `Config.Rules`, `Config.Help` | Seed entries for Server News, Rules, and Guides. Once edited live in game, saved entries persist in `data/content.json`. |
 | `Config.Categories` | The place categories on the map, with the blip sprites that fall in each. |
-| `Config.Minimap` | The 3D minimap: `enabled`, `default` (on for new players), `fps`, and the zoom on foot, driving and at speed. |
+| `Config.Minimap` | The 3D minimap: `enabled`, `default` (on for new players), `fps`, and the zoom on foot, driving, and at speed. |
 | `Config.Music`, `Config.MuffleScene`, `Config.BlurScale` | Pause music, the audio scene that muffles the world, and how strong the blur is. |
 
 ## For players
 
-- **Escape** opens the menu, **P** opens the map. Settings > Pause menu > Pause key opens can send Escape straight to the map too.
-- **Map**: drag to pan, scroll to zoom, switch between the 3D and 2D view, search places, filter by category and set a route from any place or blip.
-- **Character**: your portrait, ID card details, job, gang, licences and money. Settings > Pause menu > Hide my money keeps cash and bank off every page, for streamers.
-- **Server**: players online, your ID, uptime, who is on duty, and the server's links.
-- **Settings**: one searchable list of GTA's own settings (graphics, display, audio, voice chat, camera, controls) with a plain note on what each does, the Cortex settings from cortex-lib, and every key binding the server's scripts use. Pick an action and press a key to rebind it; when the key is already taken you choose to share it or take it.
-- **3D minimap**: Settings > 3D minimap turns it on or off, with zoom, pull back at speed and lock north up.
-- A controller works everywhere: the d-pad moves, A selects, B goes back, the bumpers switch tabs.
+- **Escape** opens the menu, **P** opens the 3D map. `Settings > Pause menu > Pause key opens` can send Escape straight to the map too.
+- **3D Map**: drag to pan, scroll to zoom, hover any blip for name, area, and distance, search places, filter by category, and click or press Enter to set a route.
+  - **T** cycles between all 6 map styles (`Auto`, `Light`, `Dark`, `Silver`, `Atlas`, `Colour`).
+  - **L** toggles the legend rail.
+  - **V** switches between 3D and 2D view.
+  - **G** opens the standard GTA map.
+  - **F2** (or `/blipcreator`) opens the admin Blip Manager for authorized staff.
+- **Script & Job GPS Routes**: reads player waypoints alongside script blip routes (`SetBlipRoute`) and multi-routes so bus, delivery, and job scripts route stop to stop on both the 3D map and 3D minimap.
+- **Character**: your portrait, ID card details, job, gang, licences, money, and pose picker. `Settings > Pause menu > Hide my money` keeps cash and bank off every page for streamers. Choose a pause animation (`Tourist map`, `Tablet`, `Phone`, `Clipboard`, or `Off`) under `Settings > Pause menu`.
+- **Server**: players online, your ID, uptime, department duty counts, links, and live Server News (with an in-game `Edit` button for admins).
+- **Help**: Guides and Rules tabs (both editable live in game for admins).
+- **Settings**: one searchable hub for Map settings (style, waypoint colour swatches and custom `#rrggbb`, 3D buildings, zoom speed, 3D minimap), GTA's own settings (graphics, display, audio, voice chat, camera, controls) with plain notes and a video memory meter, Cortex script settings from `cortex-lib`, and a visual keyboard for rebinding server keys with share-or-take conflict prompts.
+- Full controller support everywhere: d-pad moves, A selects, B goes back, bumpers switch tabs.
+
+## For admins
+
+- **Blip Manager (`F2` on map or `/blipcreator`)**:
+  - **Custom Blips**: place blips at the map crosshair or your current coordinates, pick a GTA sprite or a custom `https://` image, choose colour swatches or `#rrggbb`, adjust scale (`0.5x` to `2.0x`), toggle short-range, assign a legend category, and restrict visibility by job.
+  - **Existing Blip Overrides**: rename, recolor, regroup, rescale, replace icon, or hide any stock or script GTA blip by coordinate radius or sprite ID.
+  - Changes save to `data/blips.json` and broadcast immediately to all connected players.
+- **Live News, Rules & Guides**: click `Edit` on the Server or Help tab to add, edit, reorder, or remove entries. Changes save to `data/content.json` and update live for everyone.
 
 ## For developers
 
@@ -75,39 +97,39 @@ Client exports:
 | `addPlace({ id, label, x, y, category, sprite, color })` | Adds a place to the map's search and categories. `color` is `#rrggbb`. Returns `true`, or `false, reason`. |
 | `removePlace(id)` | Removes a place your resource added. Stopping your resource removes them all. |
 
-Client events: `cortex-pause:changed` (`mode`) fires when the menu opens, closes or changes page, and `cortex-pause:lookChanged` (`key, value`) when a player changes a pause setting. `LocalPlayer.state.cortexPauseOpen` is `true` while it is open.
+Client events: `cortex-pause:changed` (`mode`) fires when the menu opens, closes, or changes page, and `cortex-pause:lookChanged` (`key, value`) when a player changes a pause setting. `LocalPlayer.state.cortexPauseOpen` is `true` while it is open.
 
-Commands: `/cortexpausemenu` and `/cortexpausemap` open the menu and the map.
+Commands: `/cortexpausemenu`, `/cortexpausemap`, and `/blipcreator` (admin-only).
 
 ## Troubleshooting
 
-- `You lack the required entitlement`: the server's license key is not owned by the Cfx.re account that bought the script.
-- `Failed to verify protected resource`: files were damaged in transfer. Upload again in binary mode, or download a fresh copy from your Cfx.re portal.
 - GTA's own pause menu still opens: check `Config.ReplaceNative` is `true`, and that no other resource replaces the pause menu.
+- Admin Edit or Blip Manager does not show: grant `add_ace group.admin cortex.pause.admin allow` (matching `Config.AdminAce`) or verify your framework permission matches `Config.AdminGroups`.
 - No 3D minimap with Cortex HUD: update Cortex HUD past 3.0.0. Until then the HUD's radar stays.
+- Portal mirror entitlement error (`You lack the required entitlement`): make sure your server license key belongs to the Cfx.re account that claimed the package, or use the free direct GitHub release.
 
 Third-party notices are in `docs/THIRD-PARTY-NOTICES.md`. Not approved, sponsored, or endorsed by Rockstar Games.
 
 ## More from Cortex
 
-Cortex Pause is free and stays free. All 36 Cortex scripts share one free library ([`cortex-lib`](https://github.com/IEver3st/cortex-lib)) and one consistent UI, with native cross-script integrations and zero conflicts.
+Cortex Pause is free and stays free. All Cortex scripts share one free library ([`cortex-lib`](https://github.com/IEver3st/cortex-lib)) and one consistent UI, with native cross-script integrations and zero conflicts.
 
 ### Flagship Paid Suites & Scripts
 
 | Police & Tactical | Economy & World | Core UI & Vehicles |
 | --- | --- | --- |
-| [**Cortex MDT**](https://gsdmods.com/scripts/cortex-mdt?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause): Full police MDT + Dispatch included free | [**Cortex Banking**](https://gsdmods.com/scripts/cortex-banking?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause): 4 banks, rebuilt 3D ATMs, cards, credit scores & loans | [**Cortex HUD**](https://gsdmods.com/scripts/cortex-hud?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause): HUD Studio with three built-in layouts |
-| [**Cortex PolCam**](https://gsdmods.com/scripts/cortex-polcam?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause): FLIR helicopter camera with tracking & ground link | [**Cortex Vending**](https://gsdmods.com/scripts/cortex-vending?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause): Player-owned vending machines with 105 3D products | [**Cortex Handling**](https://gsdmods.com/scripts/cortex-handling?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause): Live in-game vehicle handling editor & exporter |
-| [**Cortex Dispatch**](https://gsdmods.com/scripts/cortex-dispatch?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause): Live alerts, unit routing & panic calls | [**Cortex Caseboard**](https://gsdmods.com/scripts/cortex-caseboard?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause): Detective corkboards with red strings & 18 card types | [**Cortex Multicharacter**](https://gsdmods.com/scripts/cortex-multicharacter?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause): Character roster, dossier & ID registration |
-| [**Cortex Radar**](https://gsdmods.com/scripts/cortex-radar?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause): Handheld 3D police radar gun | [**Cortex Whiteboard**](https://gsdmods.com/scripts/cortex-whiteboard?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause): 28 drawable boards with city maps & physics | [**Cortex Rewind**](https://gsdmods.com/scripts/cortex-rewind?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause): Forza-style vehicle rewind in FiveM |
-| [**Cortex Arges**](https://gsdmods.com/scripts/cortex-arges?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause) · [**Radio**](https://gsdmods.com/scripts/cortex-radio?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause) · [**SceneKit**](https://gsdmods.com/scripts/cortex-scenekit?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause) | [**Cortex Computer**](https://gsdmods.com/scripts/cortex-computer?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause): In-world playable computers & monitors | [**Cortex Chat**](https://gsdmods.com/scripts/cortex-chat?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause) · [**Spawn**](https://gsdmods.com/scripts/cortex-spawn?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause) · [**Emote Studio**](https://gsdmods.com/scripts/cortex-emote-studio?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause) |
+| [**Cortex MDT**](https://gsdmods.com/scripts/cortex-mdt?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause-1-1): Full police MDT + Dispatch included free | [**Cortex Banking**](https://gsdmods.com/scripts/cortex-banking?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause-1-1): 4 banks, rebuilt 3D ATMs, cards, credit scores & loans | [**Cortex HUD**](https://gsdmods.com/scripts/cortex-hud?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause-1-1): HUD Studio with three built-in layouts |
+| [**Cortex PolCam**](https://gsdmods.com/scripts/cortex-polcam?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause-1-1): FLIR helicopter camera with tracking & ground link | [**Cortex Vending**](https://gsdmods.com/scripts/cortex-vending?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause-1-1): Player-owned vending machines with 105 3D products | [**Cortex Handling**](https://gsdmods.com/scripts/cortex-handling?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause-1-1): Live in-game vehicle handling editor & exporter |
+| [**Cortex Dispatch**](https://gsdmods.com/scripts/cortex-dispatch?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause-1-1): Live alerts, unit routing & panic calls | [**Cortex Caseboard**](https://gsdmods.com/scripts/cortex-caseboard?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause-1-1): Detective corkboards with red strings & 18 card types | [**Cortex Multicharacter**](https://gsdmods.com/scripts/cortex-multicharacter?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause-1-1): Character roster, dossier & ID registration |
+| [**Cortex Radar**](https://gsdmods.com/scripts/cortex-radar?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause-1-1): Handheld 3D police radar gun | [**Cortex Whiteboard**](https://gsdmods.com/scripts/cortex-whiteboard?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause-1-1): 28 drawable boards with city maps & physics | [**Cortex Rewind**](https://gsdmods.com/scripts/cortex-rewind?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause-1-1): Forza-style vehicle rewind in FiveM |
+| [**Cortex Arges**](https://gsdmods.com/scripts/cortex-arges?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause-1-1) · [**Radio**](https://gsdmods.com/scripts/cortex-radio?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause-1-1) · [**SceneKit**](https://gsdmods.com/scripts/cortex-scenekit?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause-1-1) | [**Cortex Computer**](https://gsdmods.com/scripts/cortex-computer?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause-1-1): In-world playable computers & monitors | [**Cortex Chat**](https://gsdmods.com/scripts/cortex-chat?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause-1-1) · [**Spawn**](https://gsdmods.com/scripts/cortex-spawn?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause-1-1) · [**Emote Studio**](https://gsdmods.com/scripts/cortex-emote-studio?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause-1-1) |
 
 ### Save with Bundles (One-Time or All-Access)
 
-- [**Cortex Complete**](https://gsdmods.com/scripts/cortex-complete?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause) — One-time lifetime bundle, no subscription.
-- [**Cortex LEO Kit**](https://gsdmods.com/scripts/cortex-leo-kit?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause) — Complete unified police stack (`MDT`, `Dispatch`, `PolCam`, `Radar`, `ALPR`, `Arges`, `Radio`, `SceneKit`, `Caseboard`, `Whiteboard`, `Flashlight`, `Binoculars`).
-- [**Cortex Interface Kit**](https://gsdmods.com/scripts/cortex-interface-kit?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause) — Complete core UI stack (`HUD`, `Chat`, `Spawn`, `Multicharacter`, `Loading Screen`).
-- [**Cortex All-Access**](https://gsdmods.com/scripts/cortex-all-access?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause) — Every current paid script + every future release on day one.
+- [**Cortex Complete**](https://gsdmods.com/scripts/cortex-complete?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause-1-1): One-time lifetime bundle, no subscription.
+- [**Cortex LEO Kit**](https://gsdmods.com/scripts/cortex-leo-kit?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause-1-1): Complete unified police stack (`MDT`, `Dispatch`, `PolCam`, `Radar`, `ALPR`, `Arges`, `Radio`, `SceneKit`, `Caseboard`, `Whiteboard`, `Flashlight`, `Binoculars`).
+- [**Cortex Interface Kit**](https://gsdmods.com/scripts/cortex-interface-kit?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause-1-1): Complete core UI stack (`HUD`, `Chat`, `Spawn`, `Multicharacter`, `Loading Screen`).
+- [**Cortex All-Access**](https://gsdmods.com/scripts/cortex-all-access?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause-1-1): Every current paid script + every future release on day one.
 
 ### All Free Cortex Scripts on GitHub
 

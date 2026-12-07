@@ -9,8 +9,9 @@ local SPECS = {
     pauseBackdrop = { config = 'backdrop', default = 'blurred', choices = { blurred = true, sharp = true, dimmed = true } },
     pauseHideMoney = { config = 'hideMoney', default = false },
     pauseOpenOn = { config = 'openOn', default = 'menu', choices = { menu = true, map = true } },
+    pauseAnim = { config = 'anim', default = 'map', choices = { off = true, map = true, tablet = true, phone = true, clipboard = true } },
 }
-local ORDER = { 'pauseDesign', 'pauseMirror', 'pauseBackdrop', 'pauseHideMoney', 'pauseOpenOn' }
+local ORDER = { 'pauseDesign', 'pauseMirror', 'pauseBackdrop', 'pauseHideMoney', 'pauseOpenOn', 'pauseAnim' }
 
 local values = {}
 local actions = {}
@@ -232,6 +233,13 @@ function PauseLook.fields(into, shown, defaults)
         } },
         pauseHideMoney = { type = 'toggle' },
         pauseOpenOn = { type = 'select', options = { option('menu', 'pause_open_menu'), option('map', 'pause_open_map') } },
+        pauseAnim = { type = 'select', options = {
+            option('off', 'off'),
+            option('map', 'pause_anim_map'),
+            option('tablet', 'pause_anim_tablet'),
+            option('phone', 'pause_anim_phone'),
+            option('clipboard', 'pause_anim_clipboard'),
+        } },
     }
     for _, key in ipairs(ORDER) do
         if not locked(key) and (key ~= 'pauseOpenOn' or PauseLook.hasRow('map')) then

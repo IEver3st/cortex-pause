@@ -2,7 +2,25 @@
 
 All notable changes to cortex-pause are listed here. Versions follow semantic versioning.
 
-## 1.0.0 - 2026-11-24
+### 1.1.0 (2026-12-07)
+
+### Added
+- Six 3D map styles (Auto, Light, Dark, Silver, Atlas, Colour) with one-key cycling (T) and Settings > Map selection, synced to both the 3D map and 3D minimap.
+- Custom waypoint and GPS route colour picker (shared accent, 6 presets, or any #rrggbb hex) synced across the 3D map, 3D minimap, turn cards, and native GTA HUD colour 142.
+- 3D buildings on/off toggle, map zoom speed (Slow, Normal, Fast), hover blip tooltips with name/area/distance, hideable legend rail (L), and one-key jump to the standard GTA map (G).
+- In-game admin Blip Manager (F2 on map or /blipcreator) for creating custom blips (GTA sprites or https:// images, custom colours, scale 0.5x-2.0x, short-range, category, job-only rules) and Existing Blip Overrides (rename, recolor, regroup, rescale, or hide stock/script blips by coordinate radius or sprite ID), persisted to data/blips.json.
+- Live in-game admin editor for Server News (Server tab) and Rules & Guides (Help tab), seeded from config.lua and persisted to data/content.json with live broadcast to all players.
+- Pause character animations while browsing the menu or map (Tourist map, Tablet, Phone, Clipboard, or Off), pausing automatically when the Character portrait camera is active.
+
+### Changed
+- Redesigned Server and Help tabs (in both Cortex and Tabbed layouts) with aligned hero telemetry, full-width duty and link grids, structured news cards, Cortex skewed Help tabs with entry counts, and numbered Rules cards.
+- Admin permissions fail closed and check Config.AdminAce (default cortex.pause.admin) or Config.AdminGroups (Qbox/QBCore).
+
+### Fixed
+- Script and job GPS routes (SetBlipRoute and StartGpsMultiRoute) now draw and advance cleanly stop to stop on both the 3D map and 3D minimap, including stationary re-routes when reaching a stop.
+- Prevented stale async route calculations from overwriting newer waypoints and added periodic blip scanning so newly created script blips appear without reopening the map.
+
+# 1.0.0 - 2026-11-24
 
 First release.
 

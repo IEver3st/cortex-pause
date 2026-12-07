@@ -1,8 +1,8 @@
 PauseMap = {}
 
 local RESOURCE = GetCurrentResourceName()
-local FEED_MS = 2000
-local SCAN_MS = 30000
+local FEED_MS = 1000
+local SCAN_MS = 2000
 local MAX_SPRITE = 966
 local BLIPS_PER_SPRITE = 400
 local WAYPOINT_SPRITE = 8
@@ -13,12 +13,15 @@ local PAD_INPUTS = { { 188, 'up' }, { 187, 'down' }, { 189, 'left' }, { 190, 'ri
     { 201, 'accept' }, { 202, 'back' }, { 205, 'prev' }, { 206, 'next' }, { 203, 'alt' } }
 local PAD_AXIS = { x = 195, y = 196, rotate = 197, zoomOut = 207, zoomIn = 208 }
 local GPS_SLOT_WAYPOINT = 0
+local GPS_SLOT_BLIP = 1
+local GPS_SLOT_DISCRETE = 2
 local ROUTE_STEP = 8.0
 local ROUTE_FAR_STEP = 20.0
 local ROUTE_NEAR_METRES = 1600.0
 local ROUTE_MAX_POINTS = 800
 local ROUTE_END_GAP = 0.5
 local ROUTE_MOVE_GAP = 2.0
+local ROUTE_LEN_GAP = 12.0
 local WAYPOINT_FEEDS = { 250, 450, 700 }
 
 local session = nil
@@ -32,8 +35,11 @@ local AREA_CELL = 10
 local zoneNames = nil
 local lastSignature = nil
 local routeKey = nil
+local routeSlot = nil
 local routeFrom = nil
+local routeLen = nil
 local routeFound = false
+local prevWaypoint = nil
 
 local function inWorld(x, y)
     return x == x and y == y and x >= WORLD.minX and x <= WORLD.maxX and y >= WORLD.minY and y <= WORLD.maxY
@@ -76,6 +82,24 @@ local function scanSprites()
     sprites = list
 end
 
+local function hashText(sig, text)
+    if type(text) ~= 'string' then return sig end
+    for i = 1, #text do
+        sig = (sig * 31 + text:byte(i)) % 2147483647
+    end
+    return sig
+end
+
+local function hashEntry(sig, entry)
+    sig = (sig * 31 + (entry.sprite or 0) * 7 + math.floor(entry.x or 0) * 3 + math.floor(entry.y or 0)
+        + math.floor((entry.scale or 1.0) * 100)) % 2147483647
+    sig = hashText(sig, entry.name)
+    sig = hashText(sig, entry.color)
+    sig = hashText(sig, entry.category)
+    sig = hashText(sig, entry.imageUrl)
+    return sig
+end
+
 local function gather()
     local now = GetGameTimer()
     if now - scannedAt >= SCAN_MS then
@@ -88,7 +112,8 @@ local function gather()
         local guard = 0
         while DoesBlipExist(blip) and guard < BLIPS_PER_SPRITE do
             guard = guard + 1
-            if not HIDDEN_DISPLAYS[GetBlipInfoIdDisplay(blip)] and GetBlipAlpha(blip) > 0 then
+            if not (PauseBlips and PauseBlips.isManagedHandle(blip))
+                and not HIDDEN_DISPLAYS[GetBlipInfoIdDisplay(blip)] and GetBlipAlpha(blip) > 0 then
                 local coords = GetBlipInfoIdCoord(blip)
                 local x, y = coords.x, coords.y
                 if inWorld(x, y) then
@@ -97,9 +122,22 @@ local function gather()
                         seen[spot] = true
                         local id = ('%d:%d'):format(sprite, blip)
                         local colour = hudColour(blip)
-                        blips[#blips + 1] = { id = id, x = math.floor(x * 10 + 0.5) / 10, y = math.floor(y * 10 + 0.5) / 10,
-                            sprite = sprite, color = colour, name = spriteName(sprite), area = areaOf(x, y, coords.z) }
-                        signature = (signature * 31 + sprite * 7 + math.floor(x) * 3 + math.floor(y) + #colour) % 2147483647
+                        local entry = {
+                            id = id,
+                            x = math.floor(x * 10 + 0.5) / 10,
+                            y = math.floor(y * 10 + 0.5) / 10,
+                            sprite = sprite,
+                            color = colour,
+                            name = spriteName(sprite),
+                            area = areaOf(x, y, coords.z),
+                        }
+                        if PauseBlips then
+                            entry = PauseBlips.applyOverride(entry)
+                        end
+                        if entry then
+                            blips[#blips + 1] = entry
+                            signature = hashEntry(signature, entry)
+                        end
                     end
                 end
             end
@@ -108,10 +146,26 @@ local function gather()
     end
     for key, place in pairs(external) do
         if GetResourceState(place.owner) == 'started' then
-            local id = 'place:' .. key
-            blips[#blips + 1] = { id = id, x = place.x, y = place.y, sprite = place.sprite, color = place.color,
-                name = place.label, area = areaOf(place.x, place.y, 0.0), category = place.category }
-            signature = (signature * 31 + math.floor(place.x) * 3 + math.floor(place.y) + #place.label) % 2147483647
+            local entry = {
+                id = 'place:' .. key,
+                x = place.x,
+                y = place.y,
+                sprite = place.sprite,
+                color = place.color,
+                name = place.label,
+                area = areaOf(place.x, place.y, 0.0),
+                category = place.category,
+            }
+            blips[#blips + 1] = entry
+            signature = hashEntry(signature, entry)
+        end
+    end
+    if PauseBlips then
+        local customList = PauseBlips.customEntries(areaOf)
+        for i = 1, #customList do
+            local entry = customList[i]
+            blips[#blips + 1] = entry
+            signature = hashEntry(signature, entry)
         end
     end
     return blips, signature
@@ -125,10 +179,17 @@ local function waypoint()
     return { x = coords.x, y = coords.y }
 end
 
-local function gpsRoute(step, farStep, limit)
+local function gpsRoute(slot, step, farStep, limit)
+    local startAtPlayer = true
+    local hasFirst = GetPosAlongGpsTypeRoute(true, 0.0, slot)
+    if not hasFirst then
+        startAtPlayer = false
+        hasFirst = GetPosAlongGpsTypeRoute(false, 0.0, slot)
+        if not hasFirst then return false end
+    end
     local points, travelled, last = {}, 0.0, nil
     while #points < limit * 3 do
-        local found, spot = GetPosAlongGpsTypeRoute(true, travelled, GPS_SLOT_WAYPOINT)
+        local found, spot = GetPosAlongGpsTypeRoute(startAtPlayer, travelled, slot)
         if not found or not spot then break end
         if last and #(spot - last) < ROUTE_END_GAP then break end
         points[#points + 1] = math.floor(spot.x * 10 + 0.5) / 10
@@ -137,31 +198,112 @@ local function gpsRoute(step, farStep, limit)
         last = spot
         travelled = travelled + (travelled < ROUTE_NEAR_METRES and step or farStep)
     end
+    if #points == 3 then
+        local ok, tail = GetPosAlongGpsTypeRoute(startAtPlayer, 99999.0, slot)
+        if ok and tail and last and #(tail - last) >= ROUTE_END_GAP then
+            points[#points + 1] = math.floor(tail.x * 10 + 0.5) / 10
+            points[#points + 1] = math.floor(tail.y * 10 + 0.5) / 10
+            points[#points + 1] = math.floor(tail.z + 0.5)
+        end
+    end
     return #points >= 6 and points or false
 end
 
-local function route(target, coords)
-    if not target then
-        routeKey = nil
-        return nil
+local function probeScriptSlot(slot)
+    local startAtPlayer = true
+    local found, head = GetPosAlongGpsTypeRoute(true, 0.0, slot)
+    if not found or not head then
+        startAtPlayer = false
+        found, head = GetPosAlongGpsTypeRoute(false, 0.0, slot)
+        if not found or not head then return false, nil end
     end
-    local key = ('%d:%d'):format(math.floor(target.x), math.floor(target.y))
-    if key == routeKey and routeFrom and #(coords - routeFrom) < ROUTE_MOVE_GAP and routeFound then return nil end
-    local points = gpsRoute(ROUTE_STEP, ROUTE_FAR_STEP, ROUTE_MAX_POINTS)
-    routeKey = key
-    routeFrom = coords
-    routeFound = points ~= false
-    return points
+    local hasTail, tail = GetPosAlongGpsTypeRoute(startAtPlayer, 99999.0, slot)
+    if not hasTail or not tail then tail = head end
+    return true, tail
+end
+
+local function resolveRoute(target, coords)
+    local gpsLen = GetGpsBlipRouteLength() or 0
+    if target then
+        local key = ('0:%d:%d'):format(math.floor(target.x), math.floor(target.y))
+        local targetChanged = key ~= routeKey or routeSlot ~= GPS_SLOT_WAYPOINT
+        if targetChanged then scannedAt = -SCAN_MS end
+        local lenChanged = routeLen == nil or math.abs(gpsLen - routeLen) >= ROUTE_LEN_GAP
+        if not targetChanged and not lenChanged and routeFrom and #(coords - routeFrom) < ROUTE_MOVE_GAP and routeFound then
+            return nil, false, 'waypoint'
+        end
+        local points = gpsRoute(GPS_SLOT_WAYPOINT, ROUTE_STEP, ROUTE_FAR_STEP, ROUTE_MAX_POINTS)
+        if points and prevWaypoint and targetChanged then
+            local tailX, tailY = points[#points - 2], points[#points - 1]
+            local toOld = math.sqrt((tailX - prevWaypoint.x) ^ 2 + (tailY - prevWaypoint.y) ^ 2)
+            local toNew = math.sqrt((tailX - target.x) ^ 2 + (tailY - target.y) ^ 2)
+            if toOld < 40.0 and toNew > 80.0 then
+                routeKey = key
+                routeSlot = GPS_SLOT_WAYPOINT
+                routeFrom = coords
+                routeLen = gpsLen
+                routeFound = false
+                return nil, false, 'waypoint'
+            end
+        end
+        routeKey = key
+        routeSlot = GPS_SLOT_WAYPOINT
+        routeFrom = coords
+        routeLen = gpsLen
+        routeFound = points ~= false
+        prevWaypoint = target
+        return points, false, 'waypoint'
+    end
+
+    for _, slot in ipairs({ GPS_SLOT_BLIP, GPS_SLOT_DISCRETE }) do
+        local active, tail = probeScriptSlot(slot)
+        if active and tail then
+            local kind = slot == GPS_SLOT_BLIP and 'blip' or 'discrete'
+            local scriptTarget = {
+                x = math.floor(tail.x * 10 + 0.5) / 10,
+                y = math.floor(tail.y * 10 + 0.5) / 10,
+            }
+            local key = ('%d:%d:%d'):format(slot, math.floor(tail.x), math.floor(tail.y))
+            local targetChanged = key ~= routeKey or routeSlot ~= slot
+            if targetChanged then scannedAt = -SCAN_MS end
+            local lenChanged = slot == GPS_SLOT_BLIP and (routeLen == nil or math.abs(gpsLen - routeLen) >= ROUTE_LEN_GAP)
+            if not targetChanged and not lenChanged and routeFrom and #(coords - routeFrom) < ROUTE_MOVE_GAP and routeFound then
+                return nil, scriptTarget, kind
+            end
+            local points = gpsRoute(slot, ROUTE_STEP, ROUTE_FAR_STEP, ROUTE_MAX_POINTS)
+            routeKey = key
+            routeSlot = slot
+            routeFrom = coords
+            routeLen = gpsLen
+            routeFound = points ~= false
+            prevWaypoint = nil
+            return points, scriptTarget, kind
+        end
+    end
+
+    if routeSlot ~= nil then
+        routeKey = nil
+        routeSlot = nil
+        routeFrom = nil
+        routeLen = nil
+        routeFound = false
+        prevWaypoint = nil
+        return false, false, false
+    end
+    return nil, false, false
 end
 
 function PauseMap.feed(force)
     local ped = PlayerPedId()
     local coords = GetEntityCoords(ped)
     local target = waypoint()
+    local routePoints, routeTarget, routeKind = resolveRoute(target, coords)
     local data = {
         pose = { x = coords.x, y = coords.y, z = coords.z, h = GetEntityHeading(ped) },
         waypoint = target,
-        route = route(target, coords),
+        route = routePoints,
+        routeTarget = routeTarget,
+        routeKind = routeKind,
         clock = { h = GetClockHours(), m = GetClockMinutes() },
         metric = ShouldUseMetricMeasurements() == true,
     }
@@ -176,6 +318,11 @@ end
 function PauseMap.forget()
     lastSignature = nil
     routeKey = nil
+    routeSlot = nil
+    routeFrom = nil
+    routeLen = nil
+    routeFound = false
+    prevWaypoint = nil
 end
 
 function PauseMap.debugRoute(step, slot)
@@ -185,7 +332,7 @@ function PauseMap.debugRoute(step, slot)
         local found, spot = GetPosAlongGpsTypeRoute(true, 50.0, kind)
         out.slots[#out.slots + 1] = { slot = kind, found = tostring(found), x = spot and spot.x, y = spot and spot.y }
     end
-    local points = gpsRoute(step or ROUTE_STEP, step or ROUTE_FAR_STEP, 4000)
+    local points = gpsRoute(slot or GPS_SLOT_WAYPOINT, step or ROUTE_STEP, step or ROUTE_FAR_STEP, 4000)
     out.count = points and #points // 3 or 0
     if points then
         out.head = { table.unpack(points, 1, math.min(#points, 18)) }
@@ -280,13 +427,21 @@ function PauseMap.close(reason)
     finish(reason or 'closed')
 end
 
-function PauseMap.open(onExit, generation, key)
+function PauseMap.open(onExit, generation, key, opts)
     if session then return false end
     session = { onExit = onExit, generation = generation, key = key, opened = GetGameTimer() }
     local token = session
     local data = PauseMap.feed(true)
     SendNUIMessage({ action = 'map:open', data = {
-        generation = generation, key = key, categories = categories(), metric = data.metric, zones = zones(), feed = data,
+        generation = generation,
+        key = key,
+        categories = categories(),
+        metric = data.metric,
+        zones = zones(),
+        prefs = PauseMinimap and PauseMinimap.mapPrefs() or nil,
+        isAdmin = PauseBlips and PauseBlips.isAdmin() or false,
+        openCreator = type(opts) == 'table' and opts.openCreator == true or false,
+        feed = data,
     } })
     SetNuiFocus(true, true)
     PauseMinimap.layer(true)
@@ -294,6 +449,8 @@ function PauseMap.open(onExit, generation, key)
         local nextFeed = GetGameTimer() + FEED_MS
         local lastPose = data.pose
         local lastWp = data.waypoint
+        local lastRouteKind = data.routeKind
+        local lastRouteTarget = data.routeTarget
         local lastClock = data.clock
         local lastMetric = data.metric
         while session == token do
@@ -316,11 +473,17 @@ function PauseMap.open(onExit, generation, key)
                 local wpChanged = (next.waypoint == false) ~= (lastWp == false)
                     or (type(next.waypoint) == 'table' and type(lastWp) == 'table'
                         and (math.abs(next.waypoint.x - lastWp.x) > 1.0 or math.abs(next.waypoint.y - lastWp.y) > 1.0))
+                local routeTargetChanged = next.routeKind ~= lastRouteKind
+                    or (next.routeTarget == false) ~= (lastRouteTarget == false)
+                    or (type(next.routeTarget) == 'table' and type(lastRouteTarget) == 'table'
+                        and (math.abs(next.routeTarget.x - lastRouteTarget.x) > 1.0 or math.abs(next.routeTarget.y - lastRouteTarget.y) > 1.0))
                 local clockChanged = not lastClock or next.clock.h ~= lastClock.h or next.clock.m ~= lastClock.m
                 local metricChanged = next.metric ~= lastMetric
-                if next.blips ~= nil or next.route ~= nil or poseMoved or wpChanged or clockChanged or metricChanged then
+                if next.blips ~= nil or next.route ~= nil or poseMoved or wpChanged or routeTargetChanged or clockChanged or metricChanged then
                     lastPose = next.pose
                     lastWp = next.waypoint
+                    lastRouteKind = next.routeKind
+                    lastRouteTarget = next.routeTarget
                     lastClock = next.clock
                     lastMetric = next.metric
                     SendNUIMessage({ action = 'map:feed', data = next })
@@ -359,6 +522,11 @@ end)
 RegisterNUICallback('mapClose', function(data, cb)
     cb({ ok = true })
     if current(data) then finish(data.reason == 'close' and 'close' or 'back') end
+end)
+
+RegisterNUICallback('mapNative', function(data, cb)
+    cb({ ok = true })
+    if current(data) then finish('native') end
 end)
 
 local function validId(value)

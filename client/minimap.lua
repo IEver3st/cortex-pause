@@ -24,6 +24,35 @@ local function settings()
     return type(Config.Minimap) == 'table' and Config.Minimap or {}
 end
 
+local function mapConfig()
+    return type(Config.Map) == 'table' and Config.Map or {}
+end
+
+local origWpR, origWpG, origWpB, origWpA = 164, 76, 242, 255
+do
+    local ok, r, g, b, a = pcall(GetHudColour, 142)
+    if ok and r and g and b then
+        origWpR, origWpG, origWpB, origWpA = r, g, b, a or 255
+    end
+end
+
+local function parseHex(hex)
+    if type(hex) ~= 'string' then return nil end
+    local r, g, b = hex:match('^#(%x%x)(%x%x)(%x%x)$')
+    if not r then return nil end
+    return tonumber(r, 16), tonumber(g, 16), tonumber(b, 16)
+end
+
+local function applyWaypointHudColor(value)
+    if type(ReplaceHudColourWithRgba) ~= 'function' then return end
+    local r, g, b = parseHex(value)
+    if r and g and b then
+        pcall(ReplaceHudColourWithRgba, 142, r, g, b, 255)
+    else
+        pcall(ReplaceHudColourWithRgba, 142, origWpR, origWpG, origWpB, origWpA)
+    end
+end
+
 function PauseMinimap.enabled()
     if settings().enabled == false then return false end
     if preference == '0' then return false end
@@ -43,17 +72,39 @@ function PauseMinimap.setEnabled(on)
 end
 
 local ZOOM_OFFSETS = { close = 0.45, standard = 0.0, far = -0.55 }
+local MAP_STYLES = { auto = true, light = true, dark = true, silver = true, atlas = true, colour = true }
+local ZOOM_SPEEDS = { slow = true, normal = true, fast = true }
+local MAP_PREF_KEYS = { mapStyle = true, waypointColor = true, mapBuildings = true, mapZoomSpeed = true }
+
 local PREFS = {
+    mapStyle = { default = 'auto', choices = MAP_STYLES, mapKey = 'style' },
+    waypointColor = { default = 'accent', color = true, mapKey = 'waypointColor' },
+    mapBuildings = { default = true, mapKey = 'buildings' },
+    mapZoomSpeed = { default = 'normal', choices = ZOOM_SPEEDS, mapKey = 'zoomSpeed' },
     minimapZoom = { default = 'standard', choices = ZOOM_OFFSETS },
     minimapSpeedZoom = { default = true },
     minimapNorthUp = { default = false },
 }
-local PREF_ORDER = { 'minimapZoom', 'minimapSpeedZoom', 'minimapNorthUp' }
+local PREF_ORDER = {
+    'mapStyle', 'waypointColor', 'mapBuildings', 'mapZoomSpeed',
+    'minimapZoom', 'minimapSpeedZoom', 'minimapNorthUp',
+}
 local prefs = {}
+
+local function validColor(value)
+    if type(value) ~= 'string' then return nil end
+    local clean = value:gsub('^%s+', ''):gsub('%s+$', ''):lower()
+    if clean == 'accent' then return 'accent' end
+    if clean:match('^#%x%x%x%x%x%x$') then return clean end
+    return nil
+end
 
 local function prefDefault(key)
     local spec = PREFS[key]
-    local configured = settings()[key]
+    local configured = spec.mapKey and mapConfig()[spec.mapKey] or settings()[key]
+    if spec.color then
+        return validColor(configured) or spec.default
+    end
     if spec.choices then
         return type(configured) == 'string' and spec.choices[configured] and configured or spec.default
     end
@@ -63,13 +114,31 @@ end
 
 for _, key in ipairs(PREF_ORDER) do
     local stored = GetResourceKvpString('cortex-pause:' .. key)
-    if PREFS[key].choices then
+    if PREFS[key].color then
+        prefs[key] = validColor(stored) or prefDefault(key)
+    elseif PREFS[key].choices then
         prefs[key] = stored and PREFS[key].choices[stored] and stored or prefDefault(key)
     elseif stored == '1' or stored == '0' then
         prefs[key] = stored == '1'
     else
         prefs[key] = prefDefault(key)
     end
+end
+
+applyWaypointHudColor(prefs.waypointColor)
+
+function PauseMinimap.mapPrefs()
+    return {
+        mapStyle = prefs.mapStyle,
+        waypointColor = prefs.waypointColor,
+        mapBuildings = prefs.mapBuildings == true,
+        mapZoomSpeed = prefs.mapZoomSpeed,
+    }
+end
+
+function PauseMinimap.pushMapPrefs()
+    applyWaypointHudColor(prefs.waypointColor)
+    SendNUIMessage({ action = 'map:prefs', data = PauseMinimap.mapPrefs() })
 end
 
 function PauseMinimap.prefs()
@@ -83,16 +152,32 @@ end
 function PauseMinimap.setPref(key, value)
     local spec = PREFS[key]
     if not spec then return false end
-    if spec.choices then
+    if spec.color then
+        local clean = validColor(value)
+        if not clean then return false end
+        SetResourceKvp('cortex-pause:' .. key, clean)
+        prefs[key] = clean
+    elseif spec.choices then
         if type(value) ~= 'string' or not spec.choices[value] then return false end
         SetResourceKvp('cortex-pause:' .. key, value)
+        prefs[key] = value
     else
         if type(value) ~= 'boolean' then return false end
         SetResourceKvp('cortex-pause:' .. key, value and '1' or '0')
+        prefs[key] = value
     end
-    prefs[key] = value
+    if MAP_PREF_KEYS[key] then PauseMinimap.pushMapPrefs() end
     return true
 end
+
+RegisterNUICallback('mapPref', function(data, cb)
+    if type(data) ~= 'table' or not MAP_PREF_KEYS[data.key] then
+        cb({ ok = false })
+        return
+    end
+    local ok = PauseMinimap.setPref(data.key, data.value)
+    cb({ ok = ok, prefs = PauseMinimap.mapPrefs() })
+end)
 
 function PauseMinimap.layer(open)
     layerOpen = open == true
@@ -108,6 +193,7 @@ function PauseMinimap.ready()
     ready = true
     rectKey = nil
     PauseMap.forget()
+    PauseMinimap.pushMapPrefs()
 end
 
 local function stockLayout()
@@ -283,6 +369,7 @@ end)
 AddEventHandler('onResourceStop', function(resource)
     if resource ~= GetCurrentResourceName() then return end
     alive = false
+    applyWaypointHudColor('accent')
     hudPrompt(false, 0.0)
     quietHud(false)
     northHud(false)

@@ -4,7 +4,7 @@ lua54 'yes'
 
 author 'GSDMODS/CORTEX'
 description 'Cortex Pause: a modern pause screen, 3D city map and settings hub'
-version '1.0.0'
+version '1.1.0'
 
 shared_scripts {
     'config.lua',
@@ -16,6 +16,8 @@ client_scripts {
     'client/data.lua',
     'client/look.lua',
     'client/blur.lua',
+    'client/blips_manager.lua',
+    'client/anim.lua',
     'client/map.lua',
     'client/minimap.lua',
     'client/game.lua',
@@ -26,6 +28,9 @@ client_scripts {
 }
 
 server_scripts {
+    'server/admin.lua',
+    'server/blips.lua',
+    'server/content.lua',
     'server/main.lua',
 }
 
@@ -43,4 +48,5 @@ escrow_ignore {
     'fxmanifest.lua',
     'config.lua',
     'locales/*.lua',
+    'data/*.json',
 }

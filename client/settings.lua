@@ -230,20 +230,45 @@ end
 
 local function ownTab()
     local fields, values, defaults = {}, {}, {}
-    if PauseMinimap and PauseMinimap.available() then
+    if PauseMinimap then
         values, defaults = PauseMinimap.prefs()
-        values.minimap3d, defaults.minimap3d = PauseMinimap.enabled(), Config.Minimap.default ~= false
-        local shown = { minimap3d = true }
         fields = {
-            { key = 'minimap3d', type = 'toggle', label = Locale.minimap_3d, description = Locale.minimap_3d_note },
-            { key = 'minimapZoom', type = 'select', label = Locale.minimap_zoom, description = Locale.minimap_zoom_note, showWhen = shown, options = {
+            { key = 'mapStyle', type = 'select', label = Locale.map_style, description = Locale.map_style_note, options = {
+                { value = 'auto', label = Locale.map_style_auto },
+                { value = 'light', label = Locale.map_style_light },
+                { value = 'dark', label = Locale.map_style_dark },
+                { value = 'silver', label = Locale.map_style_silver },
+                { value = 'atlas', label = Locale.map_style_atlas },
+                { value = 'colour', label = Locale.map_style_colour },
+            } },
+            { key = 'waypointColor', type = 'color', custom = true, label = Locale.map_waypoint_color, description = Locale.map_waypoint_color_note, options = {
+                { value = 'accent', label = Locale.map_color_accent },
+                { value = '#ab3ce6', label = Locale.map_color_purple },
+                { value = '#8fcbbf', label = Locale.map_color_mint },
+                { value = '#5db6e5', label = Locale.map_color_sky },
+                { value = '#f0c44b', label = Locale.map_color_amber },
+                { value = '#e85c5c', label = Locale.map_color_coral },
+                { value = '#f0f0e9', label = Locale.map_color_white },
+            } },
+            { key = 'mapBuildings', type = 'toggle', label = Locale.map_buildings, description = Locale.map_buildings_note },
+            { key = 'mapZoomSpeed', type = 'select', label = Locale.map_zoom_speed, description = Locale.map_zoom_speed_note, options = {
+                { value = 'slow', label = Locale.map_zoom_slow },
+                { value = 'normal', label = Locale.map_zoom_normal },
+                { value = 'fast', label = Locale.map_zoom_fast },
+            } },
+        }
+        if PauseMinimap.available() then
+            values.minimap3d, defaults.minimap3d = PauseMinimap.enabled(), Config.Minimap.default ~= false
+            local shown = { minimap3d = true }
+            fields[#fields + 1] = { key = 'minimap3d', type = 'toggle', label = Locale.minimap_3d, description = Locale.minimap_3d_note }
+            fields[#fields + 1] = { key = 'minimapZoom', type = 'select', label = Locale.minimap_zoom, description = Locale.minimap_zoom_note, showWhen = shown, options = {
                 { value = 'close', label = Locale.minimap_zoom_close },
                 { value = 'standard', label = Locale.minimap_zoom_standard },
                 { value = 'far', label = Locale.minimap_zoom_far },
-            } },
-            { key = 'minimapSpeedZoom', type = 'toggle', label = Locale.minimap_speed_zoom, description = Locale.minimap_speed_zoom_note, showWhen = shown },
-            { key = 'minimapNorthUp', type = 'toggle', label = Locale.minimap_north_up, description = Locale.minimap_north_up_note, showWhen = shown },
-        }
+            } }
+            fields[#fields + 1] = { key = 'minimapSpeedZoom', type = 'toggle', label = Locale.minimap_speed_zoom, description = Locale.minimap_speed_zoom_note, showWhen = shown }
+            fields[#fields + 1] = { key = 'minimapNorthUp', type = 'toggle', label = Locale.minimap_north_up, description = Locale.minimap_north_up_note, showWhen = shown }
+        end
     end
     PauseLook.fields(fields, values, defaults)
     if #fields == 0 then return nil end
