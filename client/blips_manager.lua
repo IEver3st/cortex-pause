@@ -203,6 +203,13 @@ function PauseBlips.applyOverride(entry)
     if not best then return entry end
     if best.hidden == true then return nil end
 
+    local replacementSprite = best.newSprite
+    if replacementSprite == nil then replacementSprite = best.customSprite end
+    if replacementSprite ~= nil then
+        entry.origSprite = entry.sprite
+        entry.sprite = replacementSprite
+        entry.spriteOverridden = true
+    end
     if best.label ~= nil then entry.name = best.label end
     if best.color ~= nil then entry.color = best.color end
     if best.category ~= nil then entry.category = best.category end

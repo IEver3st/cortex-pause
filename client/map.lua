@@ -91,7 +91,9 @@ local function hashText(sig, text)
 end
 
 local function hashEntry(sig, entry)
-    sig = (sig * 31 + (entry.sprite or 0) * 7 + math.floor(entry.x or 0) * 3 + math.floor(entry.y or 0)
+    sig = (sig * 31 + (entry.sprite or 0) * 7 + (entry.origSprite or 0) * 5
+        + (entry.spriteOverridden and 1 or 0)
+        + math.floor(entry.x or 0) * 3 + math.floor(entry.y or 0)
         + math.floor((entry.scale or 1.0) * 100)) % 2147483647
     sig = hashText(sig, entry.name)
     sig = hashText(sig, entry.color)
@@ -462,7 +464,7 @@ function PauseMap.open(onExit, generation, key, opts)
             if IsPauseMenuActive() then SetFrontendActive(false) end
             if not IsUsingKeyboard(2) then pad() end
             local now = GetGameTimer()
-            if now >= nextFeed then
+            if now >= nextFeed or lastSignature == nil then
                 nextFeed = now + FEED_MS
                 local next = PauseMap.feed(false)
                 local poseMoved = not lastPose

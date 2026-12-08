@@ -33,3 +33,13 @@ First release.
 - An optional 3D minimap that replaces the radar: tilted, turning with you, with zoom, pull back at speed and lock north up. With Cortex HUD it fills the HUD's radar frame.
 - Full controller support.
 - Client exports `open`, `openMap`, `close`, `isOpen`, `openSettings`, `closeSettings`, `addPlace` and `removePlace`, and the `cortex-pause:changed` and `cortex-pause:lookChanged` events.
+
+## 1.2.0 (2026-12-08)
+
+### Added
+- Custom sprite ID override support in the admin Blip Manager (Overrides tab): change any matched blip's displayed GTA sprite ID (1-966) via direct input or the 12-sprite quick picker with live coin preview, persisted as newSprite in data/blips.json.
+
+### Fixed
+- Fixed Safehouse and related blip names resolving to the wrong icon (e.g. Safehouse matching the Bank icon) and improved GTA sprite-to-icon mapping (including sprite 108 Bank, Subway, Sports Car, Downtown Cab Co., and Biker Clubhouse).
+- Prioritized explicitly chosen custom and overridden sprite IDs over keyword matches in blip labels so changing a sprite ID always updates the rendered 3D map and minimap icon.
+- Preserved original match sprite IDs when switching location overrides to All of this sprite or clicking sprite-overridden blips, aligned coordinate radius validation to 1-500m, refreshed the 3D map immediately after Blip Manager edits, and prevented numeric input coercion and glyph clipping.

@@ -230,6 +230,11 @@ function PauseServerBlips.validateOverride(raw)
     local sprite, spriteErr = validSprite(raw.sprite, matchType == 'sprite', nil)
     if spriteErr then return nil, spriteErr end
 
+    local rawNewSprite = raw.newSprite
+    if rawNewSprite == nil then rawNewSprite = raw.customSprite end
+    local newSprite, newSpriteErr = validSprite(rawNewSprite, false, nil)
+    if newSpriteErr then return nil, newSpriteErr end
+
     local x, y, radius = nil, nil, nil
     if matchType == 'coord' then
         x = finiteNumber(raw.x)
@@ -239,7 +244,7 @@ function PauseServerBlips.validateOverride(raw)
             radius = 15.0
         else
             local parsedRadius = finiteNumber(raw.radius)
-            if not parsedRadius or parsedRadius < 2.0 or parsedRadius > 100.0 then
+            if not parsedRadius or parsedRadius < 1.0 or parsedRadius > 500.0 then
                 return nil, 'invalid_radius'
             end
             radius = parsedRadius
@@ -278,6 +283,7 @@ function PauseServerBlips.validateOverride(raw)
         id = id,
         matchType = matchType,
         sprite = sprite,
+        newSprite = newSprite,
         x = x,
         y = y,
         radius = radius,
