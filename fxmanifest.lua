@@ -4,7 +4,7 @@ lua54 'yes'
 
 author 'GSDMODS/CORTEX'
 description 'Cortex Pause: a modern pause screen, 3D city map and settings hub'
-version '1.2.0'
+version '1.3.0'
 
 shared_scripts {
     'config.lua',

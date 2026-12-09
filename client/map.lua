@@ -11,6 +11,9 @@ local HIDDEN_DISPLAYS = { [0] = true, [5] = true }
 local WORLD = { minX = -4200.0, minY = -4400.0, maxX = 4600.0, maxY = 8400.0 }
 local PAD_INPUTS = { { 188, 'up' }, { 187, 'down' }, { 189, 'left' }, { 190, 'right' },
     { 201, 'accept' }, { 202, 'back' }, { 205, 'prev' }, { 206, 'next' }, { 203, 'alt' } }
+local PAD_REPEATABLE = { [188] = true, [187] = true, [189] = true, [190] = true }
+local PAD_REPEAT_DELAY_MS = 360
+local PAD_REPEAT_RATE_MS = 100
 local PAD_AXIS = { x = 195, y = 196, rotate = 197, zoomOut = 207, zoomIn = 208 }
 local GPS_SLOT_WAYPOINT = 0
 local GPS_SLOT_BLIP = 1
@@ -382,16 +385,39 @@ end
 local MAX_PLACES = 200
 local PAD_STEP = 1 / 60
 local padElapsed = 0.0
+local padHeld = nil
+local padNextAt = 0
 
 local function current(data)
     return session ~= nil and type(data) == 'table' and data.generation == session.generation and data.key == session.key
 end
 
 local function pad()
+    local now = GetGameTimer()
+    local fired = false
     for _, binding in ipairs(PAD_INPUTS) do
-        if IsDisabledControlJustPressed(2, binding[1]) then
-            SendNUIMessage({ action = 'pause:input', data = { input = binding[2] } })
+        local code, name = binding[1], binding[2]
+        if IsDisabledControlJustPressed(2, code) then
+            SendNUIMessage({ action = 'pause:input', data = { input = name } })
+            if PAD_REPEATABLE[code] then
+                padHeld = binding
+                padNextAt = now + PAD_REPEAT_DELAY_MS
+            else
+                padHeld = nil
+            end
+            fired = true
             break
+        end
+    end
+    if not fired and padHeld then
+        local code, name = padHeld[1], padHeld[2]
+        if IsDisabledControlPressed(2, code) then
+            if now >= padNextAt then
+                SendNUIMessage({ action = 'pause:input', data = { input = name } })
+                padNextAt = now + PAD_REPEAT_RATE_MS
+            end
+        else
+            padHeld = nil
         end
     end
     padElapsed = padElapsed + GetFrameTime()
@@ -417,6 +443,7 @@ local function finish(reason)
     if not token then return end
     session = nil
     lastSignature = nil
+    padHeld = nil
     SendNUIMessage({ action = 'map:close' })
     if token.onExit then token.onExit(reason) end
 end
@@ -462,7 +489,7 @@ function PauseMap.open(onExit, generation, key, opts)
             DisableFrontendThisFrame()
             DisablePlayerFiring(PlayerId(), true)
             if IsPauseMenuActive() then SetFrontendActive(false) end
-            if not IsUsingKeyboard(2) then pad() end
+            if not IsUsingKeyboard(2) then pad() else padHeld = nil end
             local now = GetGameTimer()
             if now >= nextFeed or lastSignature == nil then
                 nextFeed = now + FEED_MS

@@ -2,7 +2,26 @@
 
 All notable changes to cortex-pause are listed here. Versions follow semantic versioning.
 
-### 1.1.0 (2026-12-07)
+## 1.3.0 (2026-12-09)
+
+### Changed
+- Smooth menu motion and navigation: added GPU-composited gliding selection highlights, interruptible smooth list and tab scrolling, pointer jitter gating while navigating with keyboard, paced keyboard key-repeat, and held controller D-pad repeat in both the pause menu and 3D map.
+- Updated 3D city map geometry and blip/category icon glyphs.
+
+### Fixed
+- Fixed Escape, P, /cortexpausemenu, /cortexpausemap, and hosted Settings silently failing to open on ESX, ox_core, standalone/vMenu, and custom Qbox/QBCore setups where LocalPlayer.state.isLoggedIn is nil. The logged-in gate now checks explicit isLoggedIn state first, falls back to qbx_core, qb-core, es_extended, or ox_core player state, and allows active standalone players (including while dead).
+
+## 1.2.0 (2026-12-08)
+
+### Added
+- Custom sprite ID override support in the admin Blip Manager (Overrides tab): change any matched blip's displayed GTA sprite ID (1-966) via direct input or the 12-sprite quick picker with live coin preview, persisted as newSprite in data/blips.json.
+
+### Fixed
+- Fixed Safehouse and related blip names resolving to the wrong icon (e.g. Safehouse matching the Bank icon) and improved GTA sprite-to-icon mapping (including sprite 108 Bank, Subway, Sports Car, Downtown Cab Co., and Biker Clubhouse).
+- Prioritized explicitly chosen custom and overridden sprite IDs over keyword matches in blip labels so changing a sprite ID always updates the rendered 3D map and minimap icon.
+- Preserved original match sprite IDs when switching location overrides to All of this sprite or clicking sprite-overridden blips, aligned coordinate radius validation to 1-500m, refreshed the 3D map immediately after Blip Manager edits, and prevented numeric input coercion and glyph clipping.
+
+## 1.1.0 (2026-12-07)
 
 ### Added
 - Six 3D map styles (Auto, Light, Dark, Silver, Atlas, Colour) with one-key cycling (T) and Settings > Map selection, synced to both the 3D map and 3D minimap.
@@ -20,7 +39,7 @@ All notable changes to cortex-pause are listed here. Versions follow semantic ve
 - Script and job GPS routes (SetBlipRoute and StartGpsMultiRoute) now draw and advance cleanly stop to stop on both the 3D map and 3D minimap, including stationary re-routes when reaching a stop.
 - Prevented stale async route calculations from overwriting newer waypoints and added periodic blip scanning so newly created script blips appear without reopening the map.
 
-# 1.0.0 - 2026-11-24
+## 1.0.0 (2026-11-24)
 
 First release.
 
@@ -33,13 +52,3 @@ First release.
 - An optional 3D minimap that replaces the radar: tilted, turning with you, with zoom, pull back at speed and lock north up. With Cortex HUD it fills the HUD's radar frame.
 - Full controller support.
 - Client exports `open`, `openMap`, `close`, `isOpen`, `openSettings`, `closeSettings`, `addPlace` and `removePlace`, and the `cortex-pause:changed` and `cortex-pause:lookChanged` events.
-
-## 1.2.0 (2026-12-08)
-
-### Added
-- Custom sprite ID override support in the admin Blip Manager (Overrides tab): change any matched blip's displayed GTA sprite ID (1-966) via direct input or the 12-sprite quick picker with live coin preview, persisted as newSprite in data/blips.json.
-
-### Fixed
-- Fixed Safehouse and related blip names resolving to the wrong icon (e.g. Safehouse matching the Bank icon) and improved GTA sprite-to-icon mapping (including sprite 108 Bank, Subway, Sports Car, Downtown Cab Co., and Biker Clubhouse).
-- Prioritized explicitly chosen custom and overridden sprite IDs over keyword matches in blip labels so changing a sprite ID always updates the rendered 3D map and minimap icon.
-- Preserved original match sprite IDs when switching location overrides to All of this sprite or clicking sprite-overridden blips, aligned coordinate radius validation to 1-500m, refreshed the 3D map immediately after Blip Manager edits, and prevented numeric input coercion and glyph clipping.

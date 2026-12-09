@@ -7,6 +7,9 @@ local LANDING = {
 local PAUSE_CONTROLS = { { 0, 199, target = 'map' }, { 0, 200, target = 'home' } }
 local PAD_INPUTS = { { 188, 'up' }, { 187, 'down' }, { 189, 'left' }, { 190, 'right' },
     { 201, 'accept' }, { 202, 'back' }, { 205, 'prev' }, { 206, 'next' }, { 203, 'alt' } }
+local PAD_REPEATABLE = { [188] = true, [187] = true, [189] = true, [190] = true }
+local PAD_REPEAT_DELAY_MS = 360
+local PAD_REPEAT_RATE_MS = 100
 
 local mode = 'closed'
 local nuiReady = false
@@ -114,6 +117,9 @@ local function holdWorld()
     if holding then return end
     holding = true
     CreateThread(function()
+        local padHeld = nil
+        local padNextAt = 0
+        local padMode = mode
         while alive and (mode == 'home' or mode == 'settings' or mode == 'switching') do
             PauseBlur.tick()
             HideHudAndRadarThisFrame()
@@ -126,13 +132,40 @@ local function holdWorld()
             end
             if not driving then DisableFrontendThisFrame() end
             DisablePlayerFiring(PlayerId(), true)
+            if mode ~= padMode then
+                padMode = mode
+                padHeld = nil
+            end
             if not IsUsingKeyboard(2) and not PauseKeys.keeping() then
+                local now = GetGameTimer()
+                local fired = false
                 for _, binding in ipairs(PAD_INPUTS) do
-                    if IsDisabledControlJustPressed(2, binding[1]) and not PauseGame.pressing(binding[1]) then
-                        SendNUIMessage({ action = 'pause:input', data = { input = binding[2] } })
+                    local code, name = binding[1], binding[2]
+                    if IsDisabledControlJustPressed(2, code) and not PauseGame.pressing(code) then
+                        SendNUIMessage({ action = 'pause:input', data = { input = name } })
+                        if PAD_REPEATABLE[code] then
+                            padHeld = binding
+                            padNextAt = now + PAD_REPEAT_DELAY_MS
+                        else
+                            padHeld = nil
+                        end
+                        fired = true
                         break
                     end
                 end
+                if not fired and padHeld then
+                    local code, name = padHeld[1], padHeld[2]
+                    if IsDisabledControlPressed(2, code) and not PauseGame.pressing(code) then
+                        if now >= padNextAt then
+                            SendNUIMessage({ action = 'pause:input', data = { input = name } })
+                            padNextAt = now + PAD_REPEAT_RATE_MS
+                        end
+                    else
+                        padHeld = nil
+                    end
+                end
+            else
+                padHeld = nil
             end
             if not driving and IsPauseMenuActive() and not PauseMap.isOpen() then SetFrontendActive(false) end
             PauseGame.frame()
@@ -235,11 +268,51 @@ local function close(handoff)
     publishState()
 end
 
+local function playerLoggedIn()
+    local state = LocalPlayer and LocalPlayer.state
+    if state then
+        if state.isLoggedIn == true then return true end
+        if state.isLoggedIn == false then return false end
+    end
+    if GetResourceState('qbx_core') == 'started' then
+        local ok, data = pcall(function() return exports.qbx_core:GetPlayerData() end)
+        return ok and type(data) == 'table' and data.citizenid ~= nil
+    end
+    if GetResourceState('qb-core') == 'started' then
+        local ok, data = pcall(function()
+            local core = exports['qb-core']:GetCoreObject()
+            return core and core.Functions and core.Functions.GetPlayerData() or nil
+        end)
+        return ok and type(data) == 'table' and data.citizenid ~= nil
+    end
+    if GetResourceState('es_extended') == 'started' then
+        local ok, loaded = pcall(function()
+            local esx = exports.es_extended:getSharedObject()
+            if type(esx) ~= 'table' then return nil end
+            if type(esx.IsPlayerLoaded) == 'function' then return esx.IsPlayerLoaded() == true end
+            if esx.PlayerLoaded ~= nil then return esx.PlayerLoaded == true end
+            if type(esx.GetPlayerData) == 'function' then
+                local data = esx.GetPlayerData()
+                return type(data) == 'table' and (data.identifier ~= nil or next(data) ~= nil)
+            end
+            return nil
+        end)
+        if ok and type(loaded) == 'boolean' then return loaded end
+    end
+    if GetResourceState('ox_core') == 'started' then
+        local ok, player = pcall(function() return exports.ox_core:GetPlayer() end)
+        if ok then return type(player) == 'table' and (player.charId ~= nil or player.charid ~= nil) end
+    end
+    local active = NetworkIsPlayerActive(PlayerId())
+    return active == true or active == 1
+end
+
 local function occupied()
     if IsPauseMenuActive() or IsNuiFocused() or UpdateOnscreenKeyboard() == 0 or IsWarningMessageActive()
         or IsScreenFadedOut() or IsPlayerSwitchInProgress() then return true end
-    local state = LocalPlayer.state
-    return state.isLoggedIn ~= true or state.cortexSpawnSelect == true or state.cortexSwitching == true
+    local state = LocalPlayer and LocalPlayer.state
+    if state and (state.cortexSpawnSelect == true or state.cortexSwitching == true) then return true end
+    return not playerLoggedIn()
 end
 
 local function busy()
