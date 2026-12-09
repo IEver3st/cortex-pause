@@ -2,6 +2,18 @@
 
 All notable changes to cortex-pause are listed here. Versions follow semantic versioning.
 
+## 1.4.0 (2026-12-09)
+
+### Changed
+- Rebuilt the 3D city map from native GTA V collision and LOD world geometry: multi-level highway interchanges, overpasses, ramps, bridges, piers, rail decks, smooth 1m inland canals and waterways, bare-earth elevation, and 21,964 native 3D buildings including 19 skyline landmarks.
+- Replaced runtime terrain rasterization with a static binary WebGL ground and heightfield renderer (`ground.bin` and `height.bin`) for smooth pan, zoom, and drag with zero dropped frames.
+- Unified 3D and 2D GPS route ribbon rendering with hill densification and clean 2D flat depth ordering so roads, bridges, routes, and buildings stay crisp across both views.
+- Reduced idle pause-key loop overhead and updated vehicle and style category icon mappings.
+
+### Fixed
+- Fixed the Server tab failing to show with a Svelte `each_key_duplicate` NUI error when `Config.DutyCounts` has duplicate or missing labels, `Config.Links` has duplicate or empty URLs, or `Config.News` has duplicate or empty IDs before server content sync completes.
+- Normalized `Config.Links` and `Config.DutyCounts` entries in Lua and hardened list keys across Help, Content Editor, Key Hints, Character, Roster, Map, Blip Creator, and Settings so duplicate config, locale, or runtime entries cannot break rendering.
+
 ## 1.3.0 (2026-12-09)
 
 ### Changed

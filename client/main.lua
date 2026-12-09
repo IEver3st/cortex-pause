@@ -16,6 +16,8 @@ local nuiReady = false
 local generation = 0
 local nextOpenAt = 0
 local alive = true
+local armed199 = false
+local armed200 = false
 local musicOn = false
 local hudHidden = false
 local serverInfo = nil
@@ -61,6 +63,21 @@ local function shownCharacter()
     return character
 end
 
+local function menuLinks()
+    local out = {}
+    if type(Config.Links) ~= 'table' then return out end
+    for _, entry in ipairs(Config.Links) do
+        if type(entry) == 'table' then
+            local label = type(entry.label) == 'string' and entry.label or ''
+            local url = type(entry.url) == 'string' and entry.url or ''
+            if label ~= '' then
+                out[#out + 1] = { label = label, url = url }
+            end
+        end
+    end
+    return out
+end
+
 local function snapshot()
     local content = PauseBlips and PauseBlips.content() or {
         news = Config.News or {},
@@ -79,7 +96,7 @@ local function snapshot()
         news = content.news,
         rules = content.rules,
         help = content.guides,
-        links = Config.Links,
+        links = menuLinks(),
         store = type(Config.StoreUrl) == 'string' and Config.StoreUrl or nil,
         locale = Locale,
     }
@@ -263,7 +280,7 @@ local function close(handoff)
     if hudHidden then hud(true); hudHidden = false end
     PauseData.releaseHeadshot()
     nextOpenAt = GetGameTimer() + 300
-    for _, binding in ipairs(PAUSE_CONTROLS) do binding.armed = false end
+    armed199, armed200 = false, false
     PlaySoundFrontend(-1, 'BACK', 'HUD_FRONTEND_DEFAULT_SOUNDSET', true)
     publishState()
 end
@@ -742,35 +759,42 @@ exports('openSettings', openSettingsDirect)
 exports('closeSettings', closeSettings)
 
 CreateThread(function()
+    local justPressed = IsControlJustPressed
+    local justReleased = IsControlJustReleased
+    local disableFrontend = DisableFrontendThisFrame
+    local getTimer = GetGameTimer
+    local wait = Wait
+    local replaceNative = Config.ReplaceNative == true
     while alive do
-        local replace = replacing()
-        if replace and mode == 'closed' then
-            local gesture = false
-            for _, binding in ipairs(PAUSE_CONTROLS) do
-                binding.pressed = IsControlJustPressed(binding[1], binding[2])
-                binding.released = IsControlJustReleased(binding[1], binding[2])
-                if binding.pressed or binding.released or binding.armed then gesture = true end
-            end
-            if gesture then
+        if mode == 'closed' and replaceNative and (PauseDevGate == nil or PauseDevGate.open) then
+            if justPressed(0, 199) or justPressed(0, 200) or armed199 or armed200 then
+                local p199 = justPressed(0, 199)
+                local p200 = justPressed(0, 200)
                 local free = not busy()
-                if free then DisableFrontendThisFrame() end
-                if free and nuiReady and GetGameTimer() >= nextOpenAt then
+                if free then disableFrontend() end
+                if free and nuiReady and getTimer() >= nextOpenAt then
+                    if p199 then armed199 = true end
+                    if p200 then armed200 = true end
                     local requested = nil
-                    for _, binding in ipairs(PAUSE_CONTROLS) do
-                        if binding.pressed then binding.armed = true end
-                        if binding.armed and binding.released then requested = binding.target; binding.armed = false end
+                    if armed199 and justReleased(0, 199) then
+                        requested = 'map'
+                        armed199 = false
+                    end
+                    if armed200 and justReleased(0, 200) then
+                        requested = 'home'
+                        armed200 = false
                     end
                     if requested == 'home' and PauseLook.opensOnMap() then requested = 'map' end
                     if requested then open(requested) end
                 else
-                    for _, binding in ipairs(PAUSE_CONTROLS) do binding.armed = false end
+                    armed199, armed200 = false, false
                 end
             end
-            Wait(0)
+            wait(0)
         elseif mode == 'closed' then
-            Wait(250)
+            wait(250)
         else
-            Wait(100)
+            wait(100)
         end
     end
 end)

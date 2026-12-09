@@ -20,9 +20,15 @@ end
 
 local function info(source)
     local duty = {}
-    for _, entry in ipairs(Config.DutyCounts or {}) do
-        local count = dutyCount(entry)
-        if count then duty[#duty + 1] = { label = entry.label, count = count } end
+    for _, entry in ipairs(type(Config.DutyCounts) == 'table' and Config.DutyCounts or {}) do
+        if type(entry) == 'table' then
+            local count = dutyCount(entry)
+            if count then
+                local label = type(entry.label) == 'string' and entry.label ~= '' and entry.label
+                    or tostring(entry.job or entry.type or '')
+                duty[#duty + 1] = { label = label, count = count }
+            end
+        end
     end
     return {
         players = #GetPlayers(),

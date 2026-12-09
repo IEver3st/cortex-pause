@@ -3,9 +3,10 @@ PauseMinimap = {}
 local KVP = 'cortex-pause:minimap3d'
 local MASK_RADIUS = { square = 0.0, cortex = 0.03, leonida = 0.075 }
 local LAYOUT_MS = 1000
+local IDLE_LAYOUT_MS = 2500
 local RESEND_MS = 5000
 local FEED_MS = 1000
-local IDLE_MS = 250
+local IDLE_MS = 400
 local OPEN_LAYER = 2000
 local SEND_FPS_MIN = 20
 local SEND_FPS_MAX = 120
@@ -13,6 +14,7 @@ local RADAR_LAYER = -10
 
 local alive = true
 local ready = false
+local hudStarted = GetResourceState('cortex-hud') == 'started'
 local preference = GetResourceKvpString(KVP)
 local rectKey = nil
 local rectSentAt = 0
@@ -209,7 +211,7 @@ local function stockLayout()
 end
 
 local function layout()
-    if GetResourceState('cortex-hud') ~= 'started' then return stockLayout() end
+    if not hudStarted then return stockLayout() end
     local ok, radar = pcall(function() return exports['cortex-hud']:getRadarLayout() end)
     if not ok or type(radar) ~= 'table' or type(radar.rect) ~= 'table' or type(radar.screen) ~= 'table' then return nil end
     local rect, screen = radar.rect, radar.screen
@@ -229,7 +231,7 @@ end
 
 local function sendRect(current, now)
     local key = current and ('%.4f|%.4f|%.4f|%.4f|%.4f'):format(current.left, current.top, current.width, current.height, current.radius) or 'off'
-    if key == rectKey and now - rectSentAt < RESEND_MS then return end
+    if key == rectKey then return end
     rectKey = key
     rectSentAt = now
     if not current then
@@ -262,7 +264,7 @@ end
 local function quietHud(on, force)
     if hudQuiet == on and not force then return end
     hudQuiet = on
-    if GetResourceState('cortex-hud') ~= 'started' then return end
+    if not hudStarted then return end
     pcall(function() exports['cortex-hud']:setRadarQuiet(on) end)
 end
 
@@ -271,7 +273,7 @@ local hudNorth = false
 local function northHud(on, force)
     if hudNorth == on and not force then return end
     hudNorth = on
-    if GetResourceState('cortex-hud') ~= 'started' then return end
+    if not hudStarted then return end
     pcall(function() exports['cortex-hud']:setRadarNorthUp(on) end)
 end
 
@@ -279,6 +281,7 @@ CreateThread(function()
     local current = nil
     local nextLayout, nextFeed = 0, 0
     local wasVisible = false
+    local lastInVeh = false
     local sentAt = 0
     while alive do
         local now = GetGameTimer()
@@ -291,13 +294,19 @@ CreateThread(function()
             northHud(false)
             Wait(1000)
         else
+            if not wasVisible then
+                local inVeh = IsPedInAnyVehicle(PlayerPedId(), false)
+                if inVeh ~= lastInVeh then
+                    lastInVeh = inVeh
+                    nextLayout = 0
+                end
+            end
             if now >= nextLayout then
-                nextLayout = now + LAYOUT_MS
                 current = layout()
                 sendRect(current, now)
-                holdLayer()
                 quietHud(current ~= nil)
                 northHud(current ~= nil and prefs.minimapNorthUp == true)
+                nextLayout = now + ((current ~= nil and current.shown) and LAYOUT_MS or IDLE_LAYOUT_MS)
             end
             local show = current ~= nil and visible(current)
             if show then
@@ -340,7 +349,7 @@ local function hudPrompt(on, lift, force)
     lift = on and math.max(0.0, math.min(0.25, tonumber(lift) or 0.0)) or 0.0
     if promptOn == on and promptLift == lift and not force then return end
     promptOn, promptLift = on, lift
-    if GetResourceState('cortex-hud') ~= 'started' then return end
+    if not hudStarted then return end
     pcall(function() exports['cortex-hud']:setRadarPrompt(on, lift) end)
 end
 
@@ -359,11 +368,16 @@ end)
 
 AddEventHandler('onClientResourceStart', function(resource)
     if resource ~= 'cortex-hud' then return end
+    hudStarted = true
     SetTimeout(2000, function()
         if promptOn then hudPrompt(promptOn, promptLift, true) end
         if hudQuiet then quietHud(hudQuiet, true) end
         if hudNorth then northHud(hudNorth, true) end
     end)
+end)
+
+AddEventHandler('onClientResourceStop', function(resource)
+    if resource == 'cortex-hud' then hudStarted = false end
 end)
 
 AddEventHandler('onResourceStop', function(resource)
