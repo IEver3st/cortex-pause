@@ -3,13 +3,16 @@ PauseMinimap = {}
 local KVP = 'cortex-pause:minimap3d'
 local MASK_RADIUS = { square = 0.0, cortex = 0.03, leonida = 0.075 }
 local LAYOUT_MS = 1000
+local SETTLED_LAYOUT_MS = 2000
+local IDLE_POSE_MS = 30
+local IDLE_CHECK_MS = 120
 local IDLE_LAYOUT_MS = 2500
-local RESEND_MS = 5000
 local FEED_MS = 1000
 local IDLE_MS = 400
+local WAKE_MS = 50
 local OPEN_LAYER = 2000
 local SEND_FPS_MIN = 20
-local SEND_FPS_MAX = 120
+local SEND_FPS_MAX = 240
 local RADAR_LAYER = -10
 
 local alive = true
@@ -17,9 +20,11 @@ local ready = false
 local hudStarted = GetResourceState('cortex-hud') == 'started'
 local preference = GetResourceKvpString(KVP)
 local rectKey = nil
-local rectSentAt = 0
 local zoom = nil
 local layerOpen = nil
+local layerToken = 0
+local nextLayout = 0
+local wakeUntil = 0
 local hudQuiet = false
 
 local function settings()
@@ -103,7 +108,8 @@ end
 
 local function prefDefault(key)
     local spec = PREFS[key]
-    local configured = spec.mapKey and mapConfig()[spec.mapKey] or settings()[key]
+    local source = spec.mapKey and mapConfig() or settings()
+    local configured = source[spec.mapKey or key]
     if spec.color then
         return validColor(configured) or spec.default
     end
@@ -181,13 +187,42 @@ RegisterNUICallback('mapPref', function(data, cb)
     cb({ ok = ok, prefs = PauseMinimap.mapPrefs() })
 end)
 
-function PauseMinimap.layer(open)
-    layerOpen = open == true
-    if SetNuiZindex then pcall(SetNuiZindex, open and OPEN_LAYER or RADAR_LAYER) end
+function PauseMinimap.layer(open, delayMs)
+    layerToken = layerToken + 1
+    if open then
+        layerOpen = true
+        if SetNuiZindex then pcall(SetNuiZindex, OPEN_LAYER) end
+        return
+    end
+    local token = layerToken
+    local waitMs = tonumber(delayMs) or 0
+    if waitMs > 0 then
+        SetTimeout(waitMs, function()
+            if token == layerToken then
+                layerOpen = false
+                nextLayout = 0
+                wakeUntil = GetGameTimer() + 1000
+                if SetNuiZindex then pcall(SetNuiZindex, RADAR_LAYER) end
+            end
+        end)
+        return
+    end
+    layerOpen = false
+    nextLayout = 0
+    wakeUntil = GetGameTimer() + 1000
+    if SetNuiZindex then pcall(SetNuiZindex, RADAR_LAYER) end
 end
 
+local menuOpen = false
+AddEventHandler('cortex-pause:changed', function(mode)
+    menuOpen = mode ~= 'closed'
+end)
+
 local function holdLayer()
-    if layerOpen == false then PauseMinimap.layer(false) end
+    if layerOpen ~= true and not menuOpen and not PauseMap.isOpen() then
+        layerOpen = false
+        if SetNuiZindex then pcall(SetNuiZindex, RADAR_LAYER) end
+    end
 end
 
 function PauseMinimap.ready()
@@ -229,23 +264,23 @@ local function layout()
     }
 end
 
-local function sendRect(current, now)
+local function sendRect(current)
     local key = current and ('%.4f|%.4f|%.4f|%.4f|%.4f'):format(current.left, current.top, current.width, current.height, current.radius) or 'off'
-    if key == rectKey then return end
+    if key == rectKey then return false end
     rectKey = key
-    rectSentAt = now
     if not current then
         SendNUIMessage({ action = 'map:miniRect', data = { on = false } })
-        return
+        return true
     end
     SendNUIMessage({ action = 'map:miniRect', data = {
         on = true, left = current.left, top = current.top, width = current.width, height = current.height, radius = current.radius,
     } })
+    return true
 end
 
-local function visible(current)
-    if not current.shown or IsPauseMenuActive() or IsNuiFocused() or IsBigmapActive() or IsScreenFadedOut() then return false end
-    if LocalPlayer.state.cortexPauseOpen == true or PauseMap.isOpen() then return false end
+local function visible(current, focused)
+    if not current.shown or layerOpen == true or IsPauseMenuActive() or focused or IsBigmapActive() or IsScreenFadedOut() then return false end
+    if menuOpen or PauseMap.isOpen() then return false end
     return true
 end
 
@@ -277,19 +312,65 @@ local function northHud(on, force)
     pcall(function() exports['cortex-hud']:setRadarNorthUp(on) end)
 end
 
+local function angleDiff(a, b)
+    return math.abs(((a - b + 540.0) % 360.0) - 180.0)
+end
+
+local miniData = { v = true, t = 0, x = 0.0, y = 0.0, pz = 0.0, vx = 0.0, vy = 0.0, h = 0.0, b = 0.0, z = 17.2, d = false }
+local miniMsg = { action = 'map:mini', data = miniData }
+local miniHideMsg = { action = 'map:mini', data = { v = false } }
+
+local function feedChanged(data, previous)
+    if not previous or data.blips or data.route ~= nil or data.waypoint or previous.waypoint
+        or data.routeKind or previous.routeKind or data.routeTarget or previous.routeTarget then return true end
+    local a, b = data.pose, previous.pose
+    return data.metric ~= previous.metric or data.clock.h ~= previous.clock.h or data.clock.m ~= previous.clock.m
+        or math.abs(a.x - b.x) > 0.5 or math.abs(a.y - b.y) > 0.5 or math.abs(a.z - b.z) > 0.5
+        or angleDiff(a.h, b.h) > 1.0
+end
+
 CreateThread(function()
+    local lastFeed = nil
     local current = nil
-    local nextLayout, nextFeed = 0, 0
+    local nextFeed = 0
     local wasVisible = false
+    local wasFocused = false
     local lastInVeh = false
     local sentAt = 0
+    local checkAt, poseAt = 0, 0
+    local lastPed = nil
+    local getTimer, camera, position, headingOf = GetGameTimer, GetGameplayCamRot, GetEntityCoords, GetEntityHeading
+    local lx, ly, lpz, lvx, lvy, lh, lb, lz, ld = nil, nil, nil, nil, nil, nil, nil, nil, nil
+    local function settled(now)
+        if not wasVisible or not lx or not lastPed or layerOpen or menuOpen
+            or now >= checkAt or now >= nextLayout or now >= nextFeed then return false end
+        if not prefs.minimapNorthUp and angleDiff(camera(2).z, lb) > 0.02 then return false end
+        if now < poseAt then return true end
+        poseAt = now + IDLE_POSE_MS
+        local pos = position(lastPed)
+        return math.abs(pos.x - lx) <= 0.01 and math.abs(pos.y - ly) <= 0.01 and math.abs(pos.z - lpz) <= 0.05
+            and angleDiff(headingOf(lastPed), lh) <= 0.05 and not IsNuiFocused()
+    end
+
     while alive do
-        local now = GetGameTimer()
+        local now = getTimer()
+        if settled(now) then
+            Wait(0)
+            goto continue
+        end
+        local focused = IsNuiFocused()
+        if wasFocused and not focused then
+            holdLayer()
+            nextLayout = 0
+            wakeUntil = now + 1000
+        end
+        wasFocused = focused
         if not ready then
             Wait(500)
         elseif not PauseMinimap.enabled() then
-            if rectKey ~= 'off' then sendRect(nil, now) end
+            if rectKey ~= 'off' then sendRect(nil) end
             wasVisible = false
+            lx = nil
             quietHud(false)
             northHud(false)
             Wait(1000)
@@ -303,42 +384,89 @@ CreateThread(function()
             end
             if now >= nextLayout then
                 current = layout()
-                sendRect(current, now)
+                local resized = sendRect(current)
+                if resized then lx = nil end
                 quietHud(current ~= nil)
                 northHud(current ~= nil and prefs.minimapNorthUp == true)
-                nextLayout = now + ((current ~= nil and current.shown) and LAYOUT_MS or IDLE_LAYOUT_MS)
+                holdLayer()
+                if current ~= nil and current.shown then
+                    wakeUntil = 0
+                    nextLayout = now + (wasVisible and not resized and hudStarted and SETTLED_LAYOUT_MS or LAYOUT_MS)
+                else
+                    nextLayout = now + (now < wakeUntil and WAKE_MS or IDLE_LAYOUT_MS)
+                end
             end
-            local show = current ~= nil and visible(current)
+            local show = current ~= nil and visible(current, focused)
             if show then
                 local ped = PlayerPedId()
                 local target, mover, driving = targetZoom(ped)
                 zoom = target
                 if not wasVisible or now >= nextFeed then
-                    nextFeed = now + FEED_MS
+                    nextFeed = now + FEED_MS + (wasVisible and 0 or 100)
                     if not wasVisible then
                         holdLayer()
                         PauseMap.forget()
                     end
-                    SendNUIMessage({ action = 'map:feed', data = PauseMap.feed(false) })
+                    local feed = PauseMap.feed(false)
+                    if not wasVisible or feedChanged(feed, lastFeed) then
+                        SendNUIMessage({ action = 'map:feed', data = feed })
+                        lastFeed = feed
+                    end
                 end
-                local rate = math.max(SEND_FPS_MIN, math.min(SEND_FPS_MAX, tonumber(settings().fps) or 90))
-                if not wasVisible or now - sentAt >= math.floor(1000 / rate) then
-                    sentAt = now
+                local rate = math.max(SEND_FPS_MIN, math.min(SEND_FPS_MAX, tonumber(settings().fps) or SEND_FPS_MAX))
+                local minGap = rate >= SEND_FPS_MAX and 0 or math.floor(1000 / rate)
+                if not wasVisible or minGap == 0 or now - sentAt >= minGap then
                     local coords = GetEntityCoords(mover)
                     local velocity = GetEntityVelocity(mover)
-                    SendNUIMessage({ action = 'map:mini', data = {
-                        v = true, t = now, x = coords.x, y = coords.y, pz = coords.z, vx = velocity.x, vy = velocity.y, h = GetEntityHeading(ped),
-                        b = prefs.minimapNorthUp and 0.0 or GetGameplayCamRot(2).z, z = zoom, d = driving and not prefs.minimapNorthUp,
-                    } })
+                    if lastInVeh ~= driving then
+                        lastInVeh = driving
+                        nextLayout = 0
+                    end
+                    lastPed = ped
+                    poseAt = now + IDLE_POSE_MS
+                    checkAt = not driving and math.abs(velocity.x) < 0.05 and math.abs(velocity.y) < 0.05 and now + IDLE_CHECK_MS or 0
+                    local heading = GetEntityHeading(ped)
+                    local bearing = prefs.minimapNorthUp and 0.0 or GetGameplayCamRot(2).z
+                    local driveFlag = driving and not prefs.minimapNorthUp
+                    local changed = not wasVisible or lx == nil
+                        or math.abs(coords.x - lx) > 0.01
+                        or math.abs(coords.y - ly) > 0.01
+                        or math.abs(coords.z - lpz) > 0.05
+                        or math.abs(velocity.x - lvx) > 0.05
+                        or math.abs(velocity.y - lvy) > 0.05
+                        or angleDiff(bearing, lb) > 0.02
+                        or angleDiff(heading, lh) > 0.05
+                        or math.abs(zoom - lz) > 0.001
+                        or driveFlag ~= ld
+                    if changed then
+                        sentAt = now
+                        lx, ly, lpz = coords.x, coords.y, coords.z
+                        lvx, lvy = velocity.x, velocity.y
+                        lh, lb, lz, ld = heading, bearing, zoom, driveFlag
+                        miniData.t = now
+                        miniData.x = coords.x
+                        miniData.y = coords.y
+                        miniData.pz = coords.z
+                        miniData.vx = velocity.x
+                        miniData.vy = velocity.y
+                        miniData.h = heading
+                        miniData.b = bearing
+                        miniData.z = zoom
+                        miniData.d = driveFlag
+                        SendNUIMessage(miniMsg)
+                    end
                 end
                 wasVisible = true
                 Wait(0)
             else
-                if wasVisible then SendNUIMessage({ action = 'map:mini', data = { v = false } }) end
+                if wasVisible then SendNUIMessage(miniHideMsg) end
                 wasVisible = false
-                Wait(IDLE_MS)
+                lx = nil
+                local waking = not focused and not menuOpen and not PauseMap.isOpen() and (layerOpen == true or now < wakeUntil)
+                Wait(waking and WAKE_MS or IDLE_MS)
             end
         end
+        ::continue::
     end
 end)
 
@@ -373,6 +501,7 @@ AddEventHandler('onClientResourceStart', function(resource)
         if promptOn then hudPrompt(promptOn, promptLift, true) end
         if hudQuiet then quietHud(hudQuiet, true) end
         if hudNorth then northHud(hudNorth, true) end
+        holdLayer()
     end)
 end)
 
@@ -391,5 +520,5 @@ end)
 
 function PauseMinimap.debugState()
     local current = layout()
-    return { enabled = PauseMinimap.enabled(), ready = ready, layout = current, visible = current and visible(current) or false, zoom = zoom }
+    return { enabled = PauseMinimap.enabled(), ready = ready, layout = current, visible = current and visible(current, IsNuiFocused()) or false, zoom = zoom }
 end

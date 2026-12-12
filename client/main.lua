@@ -112,20 +112,15 @@ local function syncAnim()
 end
 
 local LAYER_DROP_MS = 320
-local layerToken = 0
 
-local function setFocus(on)
+local function setFocus(on, immediateLayer)
     PauseKeys.release()
     SetNuiFocus(on, on)
-    layerToken = layerToken + 1
     if on then
         PauseMinimap.layer(true)
         return
     end
-    local token = layerToken
-    SetTimeout(LAYER_DROP_MS, function()
-        if token == layerToken then PauseMinimap.layer(false) end
-    end)
+    PauseMinimap.layer(false, immediateLayer and 0 or LAYER_DROP_MS)
 end
 
 local holding = false
@@ -262,6 +257,7 @@ local function close(handoff)
     if PauseAnim then PauseAnim.stop() end
     pageKey = nil
     if handoff == true then PauseStage.yield() else PauseStage.hide(true) end
+    local wasMap = mode == 'map' or PauseMap.isOpen()
     if PauseMap.isOpen() then
         mode = 'closing'
         PauseMap.close('closed')
@@ -273,7 +269,7 @@ local function close(handoff)
     mode = 'closed'
     direct = false
     generation = generation + 1
-    setFocus(false)
+    setFocus(false, wasMap)
     SendNUIMessage({ action = 'pause:close' })
     PauseBlur.off(false)
     music(false)

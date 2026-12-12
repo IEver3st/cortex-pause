@@ -77,12 +77,23 @@ local function areaOf(x, y, z)
     return cached
 end
 
-local function scanSprites()
+local refreshToken
+local activeCount
+local observed = {}
+local checkedAt = 0
+local STYLE_REFRESH_MS = 4000
+local DISCOVERY_MS = 8000
+local function scanSprites(sliced)
     local list = {}
     for sprite = 1, MAX_SPRITE do
+        if sliced and sprite % 32 == 0 then
+            Wait(0)
+            if sliced ~= refreshToken then return false end
+        end
         if not SKIP_SPRITES[sprite] and DoesBlipExist(GetFirstBlipInfoId(sprite)) then list[#list + 1] = sprite end
     end
     sprites = list
+    return true
 end
 
 local function hashText(sig, text)
@@ -105,21 +116,37 @@ local function hashEntry(sig, entry)
     return sig
 end
 
-local function gather()
+local function gather(sliced)
     local now = GetGameTimer()
-    if now - scannedAt >= SCAN_MS then
-        scanSprites()
+    local count = GetNumberOfActiveBlips and GetNumberOfActiveBlips()
+    local interval = sliced and count and count == activeCount and DISCOVERY_MS or SCAN_MS
+    if now - scannedAt >= interval or count ~= activeCount or scannedAt < 0 then
+        if not scanSprites(sliced) then return end
         scannedAt = now
+        activeCount = count
     end
-    local blips, seen, signature = {}, {}, 0
-    for _, sprite in ipairs(sprites) do
-        local blip = GetFirstBlipInfoId(sprite)
-        local guard = 0
-        while DoesBlipExist(blip) and guard < BLIPS_PER_SPRITE do
-            guard = guard + 1
-            if not (PauseBlips and PauseBlips.isManagedHandle(blip))
+    local blips, seen, signature, watching = {}, {}, 0, {}
+    for index, sprite in ipairs(sprites) do
+        if sliced and index % 2 == 0 then
+            Wait(0)
+            if sliced ~= refreshToken then return end
+        end
+        local handles = {}
+        local handle = GetFirstBlipInfoId(sprite)
+        while DoesBlipExist(handle) and #handles < BLIPS_PER_SPRITE do
+            handles[#handles + 1] = handle
+            handle = GetNextBlipInfoId(sprite)
+        end
+        for i, blip in ipairs(handles) do
+            if sliced and i % 6 == 0 then
+                Wait(0)
+                if sliced ~= refreshToken then return end
+            end
+            if (not sliced or i < 6 or (DoesBlipExist(blip) and GetBlipSprite(blip) == sprite))
+                and not (PauseBlips and PauseBlips.isManagedHandle(blip))
                 and not HIDDEN_DISPLAYS[GetBlipInfoIdDisplay(blip)] and GetBlipAlpha(blip) > 0 then
                 local coords = GetBlipInfoIdCoord(blip)
+                watching[#watching + 1] = { handle = blip, coords = coords }
                 local x, y = coords.x, coords.y
                 if inWorld(x, y) then
                     local spot = ('%d:%d:%d'):format(sprite, math.floor(x), math.floor(y))
@@ -146,7 +173,6 @@ local function gather()
                     end
                 end
             end
-            blip = GetNextBlipInfoId(sprite)
         end
     end
     for key, place in pairs(external) do
@@ -166,6 +192,10 @@ local function gather()
         end
     end
     if PauseBlips then
+        if sliced then
+            Wait(0)
+            if refreshToken ~= sliced then return end
+        end
         local customList = PauseBlips.customEntries(areaOf)
         for i = 1, #customList do
             local entry = customList[i]
@@ -173,7 +203,24 @@ local function gather()
             signature = hashEntry(signature, entry)
         end
     end
+    if not sliced or refreshToken == sliced then
+        observed = watching
+        checkedAt = now
+    end
     return blips, signature
+end
+
+local function locationsChanged(token)
+    if not activeCount or scannedAt < 0 or GetGameTimer() - checkedAt >= STYLE_REFRESH_MS
+        or GetNumberOfActiveBlips() ~= activeCount then return true end
+    for i, item in ipairs(observed) do
+        if i % 18 == 0 then
+            Wait(0)
+            if token ~= refreshToken then return false end
+        end
+        if not DoesBlipExist(item.handle) or #(GetBlipInfoIdCoord(item.handle) - item.coords) >= 0.5 then return true end
+    end
+    return false
 end
 
 local function waypoint()
@@ -298,6 +345,25 @@ local function resolveRoute(target, coords)
     return nil, false, false
 end
 
+local function refreshBlips()
+    if refreshToken then return end
+    local token = {}
+    refreshToken = token
+    CreateThread(function()
+        if not locationsChanged(token) then
+            if refreshToken == token then refreshToken = nil end
+            return
+        end
+        local blips, signature = gather(token)
+        if refreshToken ~= token then return end
+        refreshToken = nil
+        if lastSignature ~= nil and signature ~= lastSignature then
+            lastSignature = signature
+            SendNUIMessage({ action = 'map:feed', data = { blips = blips } })
+        end
+    end)
+end
+
 function PauseMap.feed(force)
     local ped = PlayerPedId()
     local coords = GetEntityCoords(ped)
@@ -312,10 +378,13 @@ function PauseMap.feed(force)
         clock = { h = GetClockHours(), m = GetClockMinutes() },
         metric = ShouldUseMetricMeasurements() == true,
     }
-    local blips, signature = gather()
-    if force or signature ~= lastSignature then
+    if force or lastSignature == nil then
+        refreshToken = nil
+        local blips, signature = gather()
         lastSignature = signature
         data.blips = blips
+    else
+        refreshBlips()
     end
     return data
 end
@@ -600,7 +669,10 @@ end)
 
 AddEventHandler('onResourceStop', function(resource)
     for key, place in pairs(external) do
-        if place.owner == resource then external[key] = nil end
+        if place.owner == resource then
+            external[key] = nil
+            lastSignature = nil
+        end
     end
 end)
 

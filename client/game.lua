@@ -689,7 +689,7 @@ local function tune(row, key)
         local way
         if row.kind == 'step' then way = job.step or 0 else way = (job.value or row.value) - row.value end
         if way == 0 then return true, touched end
-        if not press(way < 0 and LEFT or RIGHT) then return false, touched end
+        if not press(way < 0 and LEFT or RIGHT, row.kind == 'step') then return false, touched end
         presses = presses + 1
         local deadline = GetGameTimer() + VALUE_WAIT
         local now = line(row.index)

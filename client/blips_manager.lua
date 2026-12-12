@@ -220,6 +220,7 @@ end
 
 function PauseBlips.customEntries(areaFn)
     local out = {}
+    if #blips == 0 then return out end
     local job = currentJob()
     local hasArea = type(areaFn) == 'function'
     for i = 1, #blips do

@@ -2,6 +2,18 @@
 
 All notable changes to cortex-pause are listed here. Versions follow semantic versioning.
 
+## 1.5.0 (2026-12-12)
+
+### Changed
+- The pause map and vehicle minimap now draw lane-width roads from the same street paths at both zoom levels. Divided streets keep straight approaches, and bridges stay on their own layer.
+
+### Fixed
+- The minimap tracks camera turns at frame rate while stationary. It skips duplicate idle updates and refreshes the HUD layer when focus returns.
+- Map marker refreshes spread work across frames. New waypoints, route clears and map openings still update immediately.
+- The 3D buildings toggle now respects `Config.Map.buildings = false` on first use and when resetting map settings. Saved player choices still take priority.
+- The minimap stays aligned with the HUD when the game reapplies its layout.
+- Character tab: a refused switch no longer shows its reason twice. The reason stays on the character's line and flashes when you press Switch; a second, different reason (like being in a vehicle) still shows below it.
+
 ## 1.4.0 (2026-12-09)
 
 ### Changed
