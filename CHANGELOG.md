@@ -2,6 +2,11 @@
 
 All notable changes to cortex-pause are listed here. Versions follow semantic versioning.
 
+## 1.6.0 (2026-12-16)
+
+### Fixed
+- The free download license now covers FiveM servers you own or administer, including commercial servers. No purchase or subscription is required.
+
 ## 1.5.0 (2026-12-12)
 
 ### Changed

@@ -2,11 +2,13 @@
 
 [![Cortex Pause](https://raw.githubusercontent.com/IEver3st/gsd-tebex-media/main/heroes/pause.jpg)](https://gsdmods.com/scripts/cortex-pause?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause-1-5)
 
-**[Download Latest Release (v1.5.0)](https://github.com/IEver3st/cortex-pause/releases/latest)** · [Product Page](https://gsdmods.com/scripts/cortex-pause?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause-1-5) · [All Cortex Scripts](https://gsdmods.com/scripts?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause-1-5) · [Docs](https://gsdmods.com/docs?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause-1-5) · [Discord](https://discord.com/invite/gsdmods)
+**[Download Latest Release (v1.6.0)](https://github.com/IEver3st/cortex-pause/releases/latest)** · [Product Page](https://gsdmods.com/scripts/cortex-pause?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause-1-5) · [All Cortex Scripts](https://gsdmods.com/scripts?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause-1-5) · [Docs](https://gsdmods.com/docs?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause-1-5) · [Discord](https://discord.com/invite/gsdmods)
 
+> The [Cortex Pause Free Use License](LICENSE) allows use on servers you own or administer, including commercial servers. Share the official link instead of redistributing files.
+>
 > **Free direct download, no Tebex checkout or Asset Escrow required.** Download the ready-to-drop `cortex-pause` zip from [GitHub Releases](https://github.com/IEver3st/cortex-pause/releases/latest) and extract `cortex-pause` into your FiveM `resources/` folder.
 
-Version 1.5.0
+Version 1.6.0
 
 A pause screen and native-geometry 3D city map built for roleplay servers. Escape opens a menu with your character, live server status, news, rules, guides, and settings over the world behind you; P opens a full 3D map of Los Santos with multi-level highways, bridges, 3D landmarks, 6 styles, custom waypoint colours, hover labels, an in-game admin Blip Manager, and full player and script job GPS routing. Out of the menu, an optional 3D minimap replaces the GTA radar.
 
