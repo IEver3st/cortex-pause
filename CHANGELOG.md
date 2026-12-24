@@ -2,6 +2,35 @@
 
 All notable changes to cortex-pause are listed here. Versions follow semantic versioning.
 
+## 1.7.0 (2026-12-23)
+
+### Added
+- Search on the 3D map: press `/` or `Ctrl+F`, or click the magnifier, and type a place, category or area. Results sort by best match and then distance, the map moves to the selected result while dimming other markers, and pressing `Enter` sets the route.
+- GPS routes now show faintly through buildings on both the 3D map and minimap.
+- Distant parts of the tilted 3D map now fade into a light haze.
+
+### Changed
+- Roads on the 3D map and minimap are redrawn from the game's own road shapes with even widths, rounded kerbs, an edge line and lane dashes, including on bridges and freeways. Before, roads looked lumpy and uneven.
+- Tall towers in the minimap now keep their real shape and stand taller than the buildings around them. Before, tall buildings were cut flat with torn roofs while driving downtown.
+- A building covering the player's arrow in the minimap now turns see-through around it.
+- Area names in light map styles now use light text with a dark outline so they stay readable over dark towers, and names no longer sit under the key hints.
+- The player's arrow now stays clear of the map cursor.
+- Long place lists now end on a whole row.
+- The map now starts loading while the pause menu is open and appears once its land is ready, so slow loads no longer show roads and markers over open water.
+- Marker refreshes now reuse markers that have not changed and look up the player's job only when a custom blip is limited to a job.
+
+### Fixed
+- The minimap now goes away as soon as another resource hides the HUD, such as when a helicopter camera opens, instead of staying on top for up to two seconds.
+- White cracks no longer show in building walls, and most dark ticks are gone from freeway decks.
+- The GPS route no longer breaks up where hilly ground covered it.
+- Map files that fail to load are now retried instead of leaving part of the map missing until a restart.
+- The map now redraws itself if the graphics card resets instead of staying blank blue until a restart.
+
+### Updating
+- Download `v1.7.0` from GitHub, replace the `cortex-pause` folder and restart it. Existing `config.lua`, `data/blips.json` and `data/content.json` files keep working, and there are no new config options.
+- If you edited `locales/en.lua`, there is one new string: `area = 'Area'`.
+- The ground map file is larger than before (9.5 MB to 11.9 MB), so the first download is slightly bigger.
+
 ## 1.6.0 (2026-12-16)
 
 ### Fixed

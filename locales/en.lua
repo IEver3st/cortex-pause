@@ -22,6 +22,7 @@ Locale = {
     category = 'Category',
     search = 'Search',
     search_places = 'Search places',
+    area = 'Area',
     all_places = 'All places',
     filter = 'Filter',
     place = 'Place',

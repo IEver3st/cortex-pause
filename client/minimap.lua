@@ -278,8 +278,13 @@ local function sendRect(current)
     return true
 end
 
+local function radarHidden()
+    local hidden = IsRadarHidden()
+    return hidden == true or hidden == 1
+end
+
 local function visible(current, focused)
-    if not current.shown or layerOpen == true or IsPauseMenuActive() or focused or IsBigmapActive() or IsScreenFadedOut() then return false end
+    if not current.shown or radarHidden() or layerOpen == true or IsPauseMenuActive() or focused or IsBigmapActive() or IsScreenFadedOut() then return false end
     if menuOpen or PauseMap.isOpen() then return false end
     return true
 end
@@ -342,7 +347,7 @@ CreateThread(function()
     local getTimer, camera, position, headingOf = GetGameTimer, GetGameplayCamRot, GetEntityCoords, GetEntityHeading
     local lx, ly, lpz, lvx, lvy, lh, lb, lz, ld = nil, nil, nil, nil, nil, nil, nil, nil, nil
     local function settled(now)
-        if not wasVisible or not lx or not lastPed or layerOpen or menuOpen
+        if not wasVisible or not lx or not lastPed or layerOpen or menuOpen or radarHidden()
             or now >= checkAt or now >= nextLayout or now >= nextFeed then return false end
         if not prefs.minimapNorthUp and angleDiff(camera(2).z, lb) > 0.02 then return false end
         if now < poseAt then return true end

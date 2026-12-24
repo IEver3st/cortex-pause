@@ -80,6 +80,7 @@ end
 local refreshToken
 local activeCount
 local observed = {}
+local known = {}
 local checkedAt = 0
 local STYLE_REFRESH_MS = 4000
 local DISCOVERY_MS = 8000
@@ -125,7 +126,8 @@ local function gather(sliced)
         scannedAt = now
         activeCount = count
     end
-    local blips, seen, signature, watching = {}, {}, 0, {}
+    local blips, seen, signature, watching, fresh = {}, {}, 0, {}, {}
+    local cache = known
     for index, sprite in ipairs(sprites) do
         if sliced and index % 2 == 0 then
             Wait(0)
@@ -154,21 +156,26 @@ local function gather(sliced)
                         seen[spot] = true
                         local id = ('%d:%d'):format(sprite, blip)
                         local colour = hudColour(blip)
-                        local entry = {
-                            id = id,
-                            x = math.floor(x * 10 + 0.5) / 10,
-                            y = math.floor(y * 10 + 0.5) / 10,
-                            sprite = sprite,
-                            color = colour,
-                            name = spriteName(sprite),
-                            area = areaOf(x, y, coords.z),
-                        }
-                        if PauseBlips then
-                            entry = PauseBlips.applyOverride(entry)
+                        local record = cache[id]
+                        if not record or record.x ~= x or record.y ~= y or record.colour ~= colour then
+                            local entry = {
+                                id = id,
+                                x = math.floor(x * 10 + 0.5) / 10,
+                                y = math.floor(y * 10 + 0.5) / 10,
+                                sprite = sprite,
+                                color = colour,
+                                name = spriteName(sprite),
+                                area = areaOf(x, y, coords.z),
+                            }
+                            if PauseBlips then
+                                entry = PauseBlips.applyOverride(entry)
+                            end
+                            record = { x = x, y = y, colour = colour, entry = entry or false, hash = entry and hashEntry(0, entry) or 0 }
                         end
-                        if entry then
-                            blips[#blips + 1] = entry
-                            signature = hashEntry(signature, entry)
+                        fresh[id] = record
+                        if record.entry then
+                            blips[#blips + 1] = record.entry
+                            signature = (signature * 31 + record.hash) % 2147483647
                         end
                     end
                 end
@@ -205,6 +212,7 @@ local function gather(sliced)
     end
     if not sliced or refreshToken == sliced then
         observed = watching
+        if known == cache then known = fresh end
         checkedAt = now
     end
     return blips, signature
@@ -356,6 +364,10 @@ local function refreshBlips()
         end
         local blips, signature = gather(token)
         if refreshToken ~= token then return end
+        if lastSignature ~= nil and signature ~= lastSignature then
+            Wait(0)
+            if refreshToken ~= token then return end
+        end
         refreshToken = nil
         if lastSignature ~= nil and signature ~= lastSignature then
             lastSignature = signature
@@ -390,6 +402,7 @@ function PauseMap.feed(force)
 end
 
 function PauseMap.forget()
+    known = {}
     lastSignature = nil
     routeKey = nil
     routeSlot = nil

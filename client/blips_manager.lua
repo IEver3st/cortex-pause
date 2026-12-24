@@ -221,10 +221,13 @@ end
 function PauseBlips.customEntries(areaFn)
     local out = {}
     if #blips == 0 then return out end
-    local job = currentJob()
+    local job, asked = nil, false
     local hasArea = type(areaFn) == 'function'
     for i = 1, #blips do
         local b = blips[i]
+        if not asked and type(b.jobs) == 'table' and #b.jobs > 0 then
+            job, asked = currentJob() or '', true
+        end
         if visibleToPlayer(b, job) then
             out[#out + 1] = {
                 id = 'custom:' .. b.id,
