@@ -8,8 +8,9 @@ local OWN_TAB = 'cortex-pause'
 local MISSING = -999
 local SURVEYED = 'graphics'
 local SHOWN = { 6, 7 }
-local SURVEY = { 7, 6 }
+local SURVEY = { 6, 7 }
 local HELD = { [6] = { [60] = true, [67] = true }, [7] = true }
+local DISPLAY = { [56] = true, [57] = true, [58] = true, [61] = true }
 local RESTART = { [6] = { [68] = true, [69] = true, [74] = true, [75] = true, [86] = true } }
 local SWITCH = { pane = 6, item = 62 }
 local ORDER = {
@@ -51,7 +52,7 @@ local NOTES = {
 
 local GAME = {
     { group = 'graphics', rows = {
-        { key = 'graphics', kind = 'open', pane = 6, note = 'game_graphics_note' },
+        { key = 'graphics', kind = 'open', pane = 6, note = 'graphics_failed' },
         { key = 'vsync', convar = 'profile_vidVsync', pane = 6, item = 62, apply = true, kind = 'choice', options = { 'off', 'on', 'half' }, note = 'game_vsync_note' },
         { key = 'focus_pause', convar = 'profile_vidPauseOnFocusLoss', pane = 6, item = 66, apply = true, kind = 'flag', note = 'game_focus_pause_note' },
         { key = 'long_shadows', convar = 'profile_advGfxLongShadows', pane = 7, item = 90, apply = true, kind = 'flag', note = 'game_long_shadows_note' },
@@ -124,7 +125,7 @@ for _, entry in ipairs(GAME) do
         DRIVEN[#DRIVEN + 1] = row
     end
 end
-PauseGame.rows(DRIVEN, { held = HELD, switch = SWITCH, restart = RESTART })
+PauseGame.rows(DRIVEN, { held = HELD, display = DISPLAY, switch = SWITCH, restart = RESTART })
 
 local sampleToken = 0
 local isOpen = function() return false end
@@ -166,7 +167,9 @@ local function readRow(group, record)
         out.value = row.value
     end
     out.restart = row.restart == true or nil
+    out.display = row.display or nil
     out.note = NOTES[record.item]
+    if out.display and out.live then out.note = 'display_select' end
     if not record.enabled then
         out.fixed, out.status = true, 'game_fixed_note'
     elseif not out.live then
@@ -291,7 +294,7 @@ function PauseSettings.snapshot()
     if own then tabs[#tabs + 1] = own end
     local game = gameRows()
     if #tabs == 0 and #game == 0 then return nil end
-    return { tabs = tabs, game = game, memory = PauseGame.memory() }
+    return { tabs = tabs, game = game, memory = PauseGame.memory(), graphicsReady = PauseGame.scanned(6) ~= nil }
 end
 
 function PauseSettings.landing(key)

@@ -554,8 +554,32 @@ local function settingsCall(data)
     return current(data, 'settings')
 end
 
+local function driftResource()
+    local resource = Config.Map and Config.Map.driftMountain
+    if resource == nil then return 'KC_3_KushPark' end
+    return resource
+end
+
+local function syncDriftMountain()
+    local resource = driftResource()
+    local active = resource == true or (type(resource) == 'string' and GetResourceState(resource) == 'started')
+    SendNUIMessage({ action = 'map:driftMountain', data = { active = active } })
+    return active
+end
+
+AddEventHandler('onClientResourceStart', function(resource)
+    if nuiReady and resource == driftResource() then syncDriftMountain() end
+end)
+
+AddEventHandler('onClientResourceStop', function(resource)
+    if nuiReady and resource == driftResource() then
+        SendNUIMessage({ action = 'map:driftMountain', data = { active = false } })
+    end
+end)
+
 RegisterNUICallback('pauseReady', function(_, cb)
     nuiReady = true
+    syncDriftMountain()
     PauseMinimap.ready()
     PauseLook.push()
     cb({ ok = true })
@@ -675,6 +699,10 @@ RegisterNUICallback('settingsGame', function(data, cb)
     end
     if data.survey == true then
         cb({ ok = PauseSettings.survey() })
+        return
+    end
+    if data.applyDisplay ~= nil then
+        cb({ ok = type(data.row) == 'string' and PauseGame.finishDisplay(data.row, data.applyDisplay) })
         return
     end
     if data.restart ~= nil then
@@ -816,6 +844,7 @@ end)
 PauseDebug = {
     mode = function() return mode end,
     ready = function() return nuiReady end,
+    syncDriftMountain = syncDriftMountain,
     open = open,
     openMap = function() return open('map') end,
     close = close,

@@ -18,7 +18,7 @@ local INTERFACE = '_global.com.rockstargames.ui.game.GameInterface'
 local PAUSE_TYPE = 6
 local DIRECT_TRIES = 3
 local CLOSE_TIMEOUT = 1200
-local OPEN_DELAY = 220
+local OPEN_DELAY = 80
 local VALUE_WAIT = 260
 local CONFIRM_WAIT = 600
 local WARNING_WAIT = 450
@@ -38,6 +38,7 @@ local READER_TRIES = 2
 local RETURN_WAIT = 400
 local WIDE, NARROW, LINE_MAX = 60, 20, 480
 local MAX_ROWS = 64
+local SCAN_BATCH = 6
 local MAX_STEP = 8
 local ROW_TEXT, ROW_LEVEL = 1, 2
 local MEMORY_PANE = 6
@@ -80,6 +81,8 @@ local reader = nil
 local attached = false
 local consent = false
 local asking = nil
+local displayItems = {}
+local preview = nil
 local restarts = {}
 local misses = 0
 local watcher = function() end
@@ -157,16 +160,17 @@ local function whisper(control)
     return true
 end
 
-local function press(control, aloud)
+local function press(control, aloud, navigate)
     if not opened then return false end
     if control == ACCEPT and not consent and yes(IsWarningMessageActive()) then return false end
-    if control ~= lastControl then
+    if not navigate and control ~= lastControl then
         local rest = TURN_GAP - (GetGameTimer() - lastAt)
         if rest > 0 then Wait(rest) end
         if not opened then return false end
     end
     local started = GetGameTimer()
-    if aloud or not whisper(control) then
+    local physical = aloud or not whisper(control)
+    if physical then
         pending = { control = control, frames = PRESS_FRAMES, fresh = true }
         while pending and GetGameTimer() - started < 500 do
             if not held() then PauseGame.frame() end
@@ -177,7 +181,7 @@ local function press(control, aloud)
         for _ = 1, PRESS_FRAMES do Wait(0) end
     end
     for _ = 1, PRESS_SETTLE_FRAMES do Wait(0) end
-    local left = PRESS_GAP - (GetGameTimer() - started)
+    local left = (navigate and not physical and 0 or PRESS_GAP) - (GetGameTimer() - started)
     if left > 0 then Wait(left) end
     lastControl, lastAt = control, GetGameTimer()
     return opened and yes(IsPauseMenuActive())
@@ -214,11 +218,28 @@ local function acknowledge(wait)
     return true
 end
 
-local function apply()
+local function ask(key, display)
+    local mine = { key = key }
+    asking = mine
+    local expected = display and KEEP_ALERT or RESTART_ALERT
+    SendNUIMessage({ action = 'settings:restart', data = { key = key, display = display } })
+    local deadline = GetGameTimer() + (display and 10000 or RESTART_WAIT)
+    while mine.answer == nil and opened and wanted and inSettings() and yes(IsWarningMessageActive()) and alert() == expected and GetGameTimer() < deadline do Wait(25) end
+    asking = nil
+    local go = mine.answer == true and opened and wanted and inSettings() and yes(IsWarningMessageActive()) and alert() == expected
+    SendNUIMessage({ action = 'settings:restart', data = { key = key, done = true } })
+    return go
+end
+
+local function apply(key)
     for _ = 1, 4 do
         if not yes(IsWarningMessageActive()) then return true end
         local shown = alert()
         if shown ~= APPLY_ALERT and shown ~= KEEP_ALERT then return false end
+        if shown == KEEP_ALERT and not ask(key, true) then
+            if yes(IsWarningMessageActive()) and alert() == KEEP_ALERT then answer(CANCEL) end
+            return false
+        end
         consent = true
         local sent = press(ACCEPT)
         consent = false
@@ -226,7 +247,8 @@ local function apply()
         local deadline = GetGameTimer() + APPLY_WAIT
         while yes(IsWarningMessageActive()) and alert() == shown and GetGameTimer() < deadline do Wait(0) end
         lastControl = nil
-        if not warned(WARNING_WAIT) then return true end
+        local resize = shown == APPLY_ALERT and rows[key] and rows[key].display
+        if not warned(resize and APPLY_WAIT or WARNING_WAIT) then return true end
     end
     return not yes(IsWarningMessageActive())
 end
@@ -330,7 +352,7 @@ local function toEntry(pane)
     if from and to and (from - to) % #LIST < (to - from) % #LIST then control = UP end
     local tries = 0
     while listAt ~= pane and tries < MAX_LIST do
-        if not press(control) then return false end
+        if not press(control, false, pane == 6 or pane == 7) then return false end
         local now = selection()
         if now ~= -1 then listAt = now end
         tries = tries + 1
@@ -343,6 +365,14 @@ local function toPane(pane)
     if not toEntry(pane) then return false end
     if not press(ACCEPT) then return false end
     where, itemAt = pane, nil
+    local scanned = scans[pane]
+    if scanned then
+        local deadline = GetGameTimer() + ENTER_WAIT
+        while not scanned.at[selection()] and GetGameTimer() < deadline do Wait(0) end
+        if not scanned.at[selection()] and not press(DOWN) then return false end
+        itemAt = selection()
+        return scanned.at[itemAt] ~= nil
+    end
     local deadline = GetGameTimer() + ENTER_WAIT
     while selection() == pane and GetGameTimer() < deadline do Wait(0) end
     if selection() == pane and not (press(DOWN) and press(UP)) then return false end
@@ -366,6 +396,17 @@ local function toItem(row)
         return true
     end
     if itemAt == row.item then itemAt = at end
+    if row.scan and row.index ~= nil and attached then
+        local from, control = row.index - 1, DOWN
+        if row.index == 0 then from, control = 1, UP end
+        if begin('cc1', '_level0.TIMELINE.currentPage.column2', 'SET_HIGHLIGHT', from) then
+            EndScaleformMovieMethod()
+            Wait(0)
+            if not press(control, false, true) then return false end
+            itemAt = selection()
+            if itemAt == row.item then return true end
+        end
+    end
     if itemAt == nil and row.first then
         if not press(DOWN) or not press(UP) then return false end
         itemAt = selection()
@@ -459,11 +500,11 @@ local function attach()
     return false
 end
 
-local function line(index)
+local function line(index, first)
     local parts, from = {}, 0
     while from < LINE_MAX do
         local size = WIDE
-        local part = fetch(false, 'cr', index, from, size)
+        local part = from == 0 and first or fetch(false, 'cr', index, from, size)
         if part and #part > size then
             size = NARROW
             part = fetch(false, 'cr', index, from, size)
@@ -533,7 +574,8 @@ local function adopt(pane, list)
             local key = ('gfx_%d'):format(record.item)
             local row = rows[key] or { key = key, pane = pane, item = record.item, apply = true, scan = true }
             absorb(row, record)
-            row.barred = barred(pane, record.item)
+            row.display = displayItems[record.item]
+            row.barred = not row.display and barred(pane, record.item)
             row.restart = row.restart or (restarts[pane] ~= nil and restarts[pane][record.item] == true)
             rows[key], live[key], record.key = row, true, key
             guarded[pane] = true
@@ -541,6 +583,8 @@ local function adopt(pane, list)
     end
     for key, row in pairs(rows) do
         if row.scan and row.pane == pane and not live[key] then
+            if queue[key] then report(key, queue[key], false) end
+            if preview and preview.key == key then preview = nil end
             rows[key], queue[key] = nil, nil
         end
     end
@@ -575,18 +619,27 @@ local function scan(pane)
     local count = fetch(true, 'cn')
     if not count or count < 1 then return false end
     local list, at = {}, {}
-    for index = 0, math.min(count, MAX_ROWS) - 1 do
-        local text = line(index)
-        if not opened or (where ~= pane and (where ~= 'list' or listAt ~= pane)) then return false end
-        local record = text and parse(text, index)
-        if record then
-            list[#list + 1] = record
-            at[record.item] = #list
+    count = math.min(count, MAX_ROWS)
+    for start = 0, count - 1, SCAN_BATCH do
+        local calls = {}
+        for index = start, math.min(start + SCAN_BATCH, count) - 1 do
+            calls[#calls + 1] = { 'cr', index, 0, WIDE }
+        end
+        local batch = fetchMany(calls)
+        for offset = 1, #calls do
+            local index = start + offset - 1
+            local text = line(index, batch and batch[offset])
+            if not opened or (where ~= pane and (where ~= 'list' or listAt ~= pane)) then return false end
+            local record = text and parse(text, index)
+            if record then
+                list[#list + 1] = record
+                at[record.item] = #list
+            end
         end
     end
-    if #list == 0 then return false end
+    if #list == 0 or (pane == MEMORY_PANE and not at[68]) or (pane == 7 and not at[90]) then return false end
     scans[pane] = { list = list, at = at }
-    for known, scanned in pairs(scans) do adopt(known, scanned.list) end
+    adopt(pane, list)
     if pane == MEMORY_PANE then gauge() end
     return true
 end
@@ -678,8 +731,8 @@ end
 local function tune(row, key)
     local presses, stalls, touched = 0, 0, false
     while presses < MAX_PRESSES do
-        local job = queue[key]
         local text = line(row.index)
+        local job = queue[key]
         local record = text and parse(text, row.index)
         if not job or not record or record.item ~= row.item then return false, touched end
         local scanned = scans[row.pane]
@@ -689,7 +742,9 @@ local function tune(row, key)
         local way
         if row.kind == 'step' then way = job.step or 0 else way = (job.value or row.value) - row.value end
         if way == 0 then return true, touched end
-        if not press(way < 0 and LEFT or RIGHT, row.kind == 'step') then return false, touched end
+        if selection() ~= row.item or not record.enabled then return false, touched end
+        if row.display and (not preview or preview.decision == false) then return false, touched end
+        if not press(way < 0 and LEFT or RIGHT, row.kind == 'step', true) then return false, touched end
         presses = presses + 1
         local deadline = GetGameTimer() + VALUE_WAIT
         local now = line(row.index)
@@ -701,7 +756,14 @@ local function tune(row, key)
         if row.kind == 'flag' and acknowledge(row.notice and WARNING_WAIT or NOTICE_WAIT) then row.notice = true end
         if now and now ~= text then
             stalls, touched = 0, true
-            if row.kind == 'step' and latest and latest.step then latest.step = latest.step - (way < 0 and -1 or 1) end
+            if row.kind == 'step' and latest and latest.step then
+                latest.step = latest.step - (way < 0 and -1 or 1)
+                local updated = parse(now, row.index)
+                if updated and updated.item == row.item then
+                    absorb(row, updated)
+                    report(key, latest, true, true)
+                end
+            end
         else
             stalls = stalls + 1
             lastControl = nil
@@ -714,22 +776,15 @@ local function tune(row, key)
     return false, touched
 end
 
-local function ask(key)
-    local mine = { key = key }
-    asking = mine
-    SendNUIMessage({ action = 'settings:restart', data = { key = key } })
-    local deadline = GetGameTimer() + RESTART_WAIT
-    while mine.answer == nil and opened and wanted and inSettings() and yes(IsWarningMessageActive()) and GetGameTimer() < deadline do Wait(50) end
-    asking = nil
-    local go = mine.answer == true and opened and yes(IsWarningMessageActive()) and alert() == RESTART_ALERT
-    if not go then SendNUIMessage({ action = 'settings:restart', data = { key = key, done = true } }) end
-    return go
-end
-
 local function commit(row, key)
     if acknowledge(0) then row.notice = true end
     if not press(CANCEL) then return false end
-    if warned(WARNING_WAIT) and not apply() then
+    if warned(WARNING_WAIT) and not apply(key) then
+        if row.display and not yes(IsWarningMessageActive()) then
+            if selection() == -1 then where, listAt = 'list', row.pane end
+            itemAt, lastControl = nil, nil
+            return false
+        end
         if yes(IsWarningMessageActive()) then
             if alert() == RESTART_ALERT then row.restart = true else row.refused = true end
             if row.restart and row.scan and ask(key) then
@@ -766,12 +821,53 @@ local function commit(row, key)
     return job == nil or same(row, read(row), job.value)
 end
 
+local function editDisplay(row, key)
+    local edit, before = preview, row.value
+    if not edit or edit.key ~= key then return false end
+    local touched, ok = false, true
+    while preview == edit and wanted and opened and inSettings() and edit.decision ~= false do
+        local changed
+        ok, changed = tune(row, key)
+        touched = touched or changed
+        local current = queue[key]
+        if not ok or not current or edit.decision ~= nil then break end
+        report(key, current, true, true, true)
+        local deadline = GetGameTimer() + 30000
+        while queue[key] == current and edit.decision == nil and opened and wanted and inSettings() and GetGameTimer() < deadline do Wait(0) end
+        if queue[key] == current then break end
+    end
+    local applyChange = ok and edit.decision == true and preview == edit and wanted and opened and inSettings()
+    if touched and applyChange then
+        ok = commit(row, key)
+    else
+        if touched and opened and where == row.pane then toList() end
+        ok = false
+    end
+    if not ok then row.value = before end
+    if touched and applyChange and row.item == 57 and wanted and opened then
+        local width, height = tostring(row.value):match('(%d+)%s*[xX]%s*(%d+)')
+        local deadline = GetGameTimer() + APPLY_WAIT
+        while width and wanted and opened and GetGameTimer() < deadline do
+            local w, h = GetActualScreenResolution()
+            if w == tonumber(width) and h == tonumber(height) then break end
+            Wait(0)
+        end
+    end
+    if wanted and opened then
+        if selection() == -1 then where, listAt, itemAt = 'list', row.pane, nil end
+        if not scan(row.pane) then mark(row.pane) else watcher() end
+        if touched and applyChange then mark(row.pane == MEMORY_PANE and 7 or MEMORY_PANE) end
+    end
+    return ok
+end
+
 local function run(key)
     local row = rows[key]
     for _ = 1, 2 do
         if not wanted then return false end
         if ensureOpen() and direct(row, key) then return true end
         if ensureOpen() and toPane(row.pane) and (not row.scan or attach()) and toItem(row) then
+            if row.display then return editDisplay(row, key) end
             if row.scan then
                 local before = row.value
                 local ok, touched = tune(row, key)
@@ -797,13 +893,13 @@ local function run(key)
     return false
 end
 
-report = function(key, job, ok, interim)
+report = function(key, job, ok, interim, staged)
     local row = rows[key]
     if not row then return end
     local value = read(row)
     if row.kind == 'flag' then value = value ~= 0 end
     SendNUIMessage({ action = 'settings:game', data = { key = key, seq = job.seq, ok = ok, value = value, pending = interim == true,
-        memory = row.scan and memory or nil } })
+        staged = staged, memory = row.scan and memory or nil } })
 end
 
 local function work()
@@ -829,7 +925,10 @@ local function work()
                     running = false
                     if queue == mine then
                         local latest = queue[key]
-                        if latest and latest ~= job and wanted and inSettings() then
+                        if preview and preview.key == key then
+                            preview, queue[key] = nil, nil
+                            report(key, latest or job, ok)
+                        elseif latest and latest ~= job and wanted and inSettings() then
                             order[#order + 1] = key
                         else
                             queue[key] = nil
@@ -867,6 +966,7 @@ function PauseGame.watch(handler)
 end
 
 function PauseGame.rows(list, options)
+    displayItems = options.display or {}
     rows, claimed, fenced, toggle, restarts = {}, {}, options.held or {}, options.switch, options.restart or {}
     for _, row in ipairs(list) do
         if row.convar and row.pane and row.item and GetConvarInt(row.convar, MISSING) ~= MISSING then
@@ -937,6 +1037,7 @@ end
 
 function PauseGame.rest()
     wanted = false
+    preview = nil
     local dropped = queue
     queue, order, survey, tasks = {}, {}, {}, {}
     if asking then
@@ -951,6 +1052,12 @@ end
 function PauseGame.answer(key, go)
     if not asking or asking.key ~= key then return false end
     asking.answer = go == true
+    return true
+end
+
+function PauseGame.finishDisplay(key, applyChange)
+    if not preview or preview.key ~= key or preview.decision ~= nil then return false end
+    preview.decision = applyChange == true
     return true
 end
 
@@ -1024,6 +1131,7 @@ end
 function PauseGame.set(key, value, seq)
     local row = rows[key]
     if not row or not wanted or not PauseGame.drivable(key) then return false end
+    if preview and (preview.key ~= key or preview.decision ~= nil) then return false end
     if type(value) == 'number' and value ~= math.floor(value) then return false end
     local job = { seq = type(seq) == 'number' and math.tointeger(seq) or 0 }
     if row.kind == 'flag' then
@@ -1038,6 +1146,7 @@ function PauseGame.set(key, value, seq)
         local top = row.kind == 'choice' and #row.options - 1 or row.max
         job.value = math.max(0, math.min(top, math.tointeger(value)))
     end
+    if row.display and not preview then preview = { key = key } end
     if not queue[key] then order[#order + 1] = key end
     queue[key] = job
     work()
@@ -1170,7 +1279,9 @@ function PauseGame.debugOps(ops)
 end
 
 function PauseGame.debugState()
+    local width, height = GetActualScreenResolution()
     return { opened = opened, wanted = wanted, working = working, where = where, listAt = listAt, itemAt = itemAt,
+        selected = opened and selection() or nil, warning = yes(IsWarningMessageActive()) and alert() or nil, width = width, height = height, asking = asking and asking.key or nil,
         queued = #order, survey = #survey, attached = attached, misses = misses,
         active = yes(IsPauseMenuActive()), version = GetCurrentFrontendMenuVersion() == MENU }
 end

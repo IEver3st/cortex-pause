@@ -2,6 +2,17 @@
 
 All notable changes to cortex-pause are listed here. Versions follow semantic versioning.
 
+## 1.8.0 (2026-12-26)
+
+### Added
+- Added optional Kush Park Drift Island v1.6 terrain, roads, and GPS waypoints to the 2D/3D pause map and 3D minimap when KC_3_KushPark is running, with Config.Map.driftMountain for renamed resources (addon installed separately).
+- Graphics now lets you select resolution, screen type, aspect ratio, and refresh rate where GTA allows, apply with Enter, and confirm before automatic rollback.
+
+### Fixed
+- Graphics settings now start loading when Settings opens, removing the misleading Quality Settings shortcut that appeared before real options loaded.
+- The displayed resolution now updates after arrow changes, resizes, and rollbacks, fixing delayed or stale values.
+- Registered script settings now stay inside their assigned categories.
+
 ## 1.7.0 (2026-12-23)
 
 ### Added
