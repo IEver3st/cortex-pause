@@ -25,6 +25,8 @@ Config.AdminAce = 'cortex.pause.admin'
 
 Config.AdminGroups = { 'admin', 'god' }
 
+Config.Postals = 'auto'
+
 Config.Map = {
     driftMountain = 'KC_3_KushPark',
     style = 'auto',

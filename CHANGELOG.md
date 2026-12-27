@@ -2,6 +2,11 @@
 
 All notable changes to cortex-pause are listed here. Versions follow semantic versioning.
 
+## 1.9.0 (2026-12-26)
+
+### Added
+- Added postal codes to the 2D and 3D pause map with automatic detection for existing postal grids, clickable code labels, postal search, and nearby postal readouts on blips and route distance.
+
 ## 1.8.0 (2026-12-26)
 
 ### Added

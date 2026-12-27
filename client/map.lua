@@ -91,7 +91,10 @@ local function scanSprites(sliced)
             Wait(0)
             if sliced ~= refreshToken then return false end
         end
-        if not SKIP_SPRITES[sprite] and DoesBlipExist(GetFirstBlipInfoId(sprite)) then list[#list + 1] = sprite end
+        if not SKIP_SPRITES[sprite] then
+            local handle = GetFirstBlipInfoId(sprite)
+            if handle ~= 0 and DoesBlipExist(handle) then list[#list + 1] = sprite end
+        end
     end
     sprites = list
     return true
@@ -126,20 +129,24 @@ local function gather(sliced)
         scannedAt = now
         activeCount = count
     end
-    local blips, seen, signature, watching, fresh = {}, {}, 0, {}, {}
+    local blips, signature, watching, fresh = {}, 0, {}, {}
     local cache = known
+    local handles = {}
     for index, sprite in ipairs(sprites) do
         if sliced and index % 2 == 0 then
             Wait(0)
             if sliced ~= refreshToken then return end
         end
-        local handles = {}
+        local seen = {}
+        local size = 0
         local handle = GetFirstBlipInfoId(sprite)
-        while DoesBlipExist(handle) and #handles < BLIPS_PER_SPRITE do
-            handles[#handles + 1] = handle
+        while handle ~= 0 and DoesBlipExist(handle) and size < BLIPS_PER_SPRITE do
+            size = size + 1
+            handles[size] = handle
             handle = GetNextBlipInfoId(sprite)
         end
-        for i, blip in ipairs(handles) do
+        for i = 1, size do
+            local blip = handles[i]
             if sliced and i % 6 == 0 then
                 Wait(0)
                 if sliced ~= refreshToken then return end
@@ -148,18 +155,18 @@ local function gather(sliced)
                 and not (PauseBlips and PauseBlips.isManagedHandle(blip))
                 and not HIDDEN_DISPLAYS[GetBlipInfoIdDisplay(blip)] and GetBlipAlpha(blip) > 0 then
                 local coords = GetBlipInfoIdCoord(blip)
-                watching[#watching + 1] = { handle = blip, coords = coords }
+                watching[#watching + 1] = blip
+                watching[#watching + 1] = coords
                 local x, y = coords.x, coords.y
                 if inWorld(x, y) then
-                    local spot = ('%d:%d:%d'):format(sprite, math.floor(x), math.floor(y))
+                    local spot = math.floor(x) * 16384 + math.floor(y)
                     if not seen[spot] then
                         seen[spot] = true
-                        local id = ('%d:%d'):format(sprite, blip)
                         local colour = hudColour(blip)
-                        local record = cache[id]
-                        if not record or record.x ~= x or record.y ~= y or record.colour ~= colour then
+                        local record = cache[blip]
+                        if not record or record.sprite ~= sprite or record.x ~= x or record.y ~= y or record.colour ~= colour then
                             local entry = {
-                                id = id,
+                                id = ('%d:%d'):format(sprite, blip),
                                 x = math.floor(x * 10 + 0.5) / 10,
                                 y = math.floor(y * 10 + 0.5) / 10,
                                 sprite = sprite,
@@ -170,9 +177,9 @@ local function gather(sliced)
                             if PauseBlips then
                                 entry = PauseBlips.applyOverride(entry)
                             end
-                            record = { x = x, y = y, colour = colour, entry = entry or false, hash = entry and hashEntry(0, entry) or 0 }
+                            record = { sprite = sprite, x = x, y = y, colour = colour, entry = entry or false, hash = entry and hashEntry(0, entry) or 0 }
                         end
-                        fresh[id] = record
+                        fresh[blip] = record
                         if record.entry then
                             blips[#blips + 1] = record.entry
                             signature = (signature * 31 + record.hash) % 2147483647
@@ -221,12 +228,14 @@ end
 local function locationsChanged(token)
     if not activeCount or scannedAt < 0 or GetGameTimer() - checkedAt >= STYLE_REFRESH_MS
         or GetNumberOfActiveBlips() ~= activeCount then return true end
-    for i, item in ipairs(observed) do
-        if i % 18 == 0 then
+    local snapshot = observed
+    for i = 1, #snapshot, 2 do
+        if i % 36 == 35 then
             Wait(0)
             if token ~= refreshToken then return false end
         end
-        if not DoesBlipExist(item.handle) or #(GetBlipInfoIdCoord(item.handle) - item.coords) >= 0.5 then return true end
+        local handle = snapshot[i]
+        if not DoesBlipExist(handle) or #(GetBlipInfoIdCoord(handle) - snapshot[i + 1]) >= 0.5 then return true end
     end
     return false
 end
@@ -524,6 +533,7 @@ local function finish(reason)
     local token = session
     if not token then return end
     session = nil
+    refreshToken = nil
     lastSignature = nil
     padHeld = nil
     SendNUIMessage({ action = 'map:close' })
@@ -543,6 +553,7 @@ function PauseMap.open(onExit, generation, key, opts)
     session = { onExit = onExit, generation = generation, key = key, opened = GetGameTimer() }
     local token = session
     local data = PauseMap.feed(true)
+    PausePostals.sync()
     SendNUIMessage({ action = 'map:open', data = {
         generation = generation,
         key = key,
@@ -557,6 +568,10 @@ function PauseMap.open(onExit, generation, key, opts)
     SetNuiFocus(true, true)
     PauseMinimap.layer(true)
     CreateThread(function()
+        local player = PlayerId()
+        local hideHud, disableControls = HideHudAndRadarThisFrame, DisableAllControlActions
+        local disableFrontend, disableFiring = DisableFrontendThisFrame, DisablePlayerFiring
+        local paused, keyboard, timer = IsPauseMenuActive, IsUsingKeyboard, GetGameTimer
         local nextFeed = GetGameTimer() + FEED_MS
         local lastPose = data.pose
         local lastWp = data.waypoint
@@ -565,14 +580,14 @@ function PauseMap.open(onExit, generation, key, opts)
         local lastClock = data.clock
         local lastMetric = data.metric
         while session == token do
-            HideHudAndRadarThisFrame()
-            DisableAllControlActions(0)
-            DisableAllControlActions(2)
-            DisableFrontendThisFrame()
-            DisablePlayerFiring(PlayerId(), true)
-            if IsPauseMenuActive() then SetFrontendActive(false) end
-            if not IsUsingKeyboard(2) then pad() else padHeld = nil end
-            local now = GetGameTimer()
+            hideHud()
+            disableControls(0)
+            disableControls(2)
+            disableFrontend()
+            disableFiring(player, true)
+            if paused() then SetFrontendActive(false) end
+            if not keyboard(2) then pad() else padHeld = nil end
+            local now = timer()
             if now >= nextFeed or lastSignature == nil then
                 nextFeed = now + FEED_MS
                 local next = PauseMap.feed(false)

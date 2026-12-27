@@ -1,14 +1,14 @@
 # Cortex Pause
 
-[![Cortex Pause](https://raw.githubusercontent.com/IEver3st/gsd-tebex-media/main/heroes/pause.jpg)](https://gsdmods.com/scripts/cortex-pause?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause-1-8)
+[![Cortex Pause](https://raw.githubusercontent.com/IEver3st/gsd-tebex-media/main/heroes/pause.jpg)](https://gsdmods.com/scripts/cortex-pause?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause-1-9)
 
-**[Download Latest Release (v1.8.0)](https://github.com/IEver3st/cortex-pause/releases/latest)** · [Product Page](https://gsdmods.com/scripts/cortex-pause?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause-1-8) · [All Cortex Scripts](https://gsdmods.com/scripts?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause-1-8) · [Docs](https://gsdmods.com/docs?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause-1-8) · [Discord](https://discord.com/invite/gsdmods)
+**[Download Latest Release (v1.9.0)](https://github.com/IEver3st/cortex-pause/releases/latest)** · [Product Page](https://gsdmods.com/scripts/cortex-pause?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause-1-9) · [All Cortex Scripts](https://gsdmods.com/scripts?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause-1-9) · [Docs](https://gsdmods.com/docs?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause-1-9) · [Discord](https://discord.com/invite/gsdmods)
 
 > The [Cortex Pause Free Use License](LICENSE) allows use on servers you own or administer, including commercial servers. Share the official link instead of redistributing files.
 >
 > **Free direct download, no Tebex checkout or Asset Escrow required.** Download the ready-to-drop `cortex-pause` zip from [GitHub Releases](https://github.com/IEver3st/cortex-pause/releases/latest) and extract `cortex-pause` into your FiveM `resources/` folder.
 
-Version 1.8.0
+Version 1.9.0
 
 A pause screen and native-geometry 3D city map built for roleplay servers. Escape opens a menu with your character, live server status, news, rules, guides, and settings over the world behind you; P opens a full 3D map of Los Santos with multi-level highways, bridges, 3D landmarks, 6 styles, custom waypoint colours, hover labels, an in-game admin Blip Manager, and full player and script job GPS routing. Out of the menu, an optional 3D minimap replaces the GTA radar.
 
@@ -61,6 +61,23 @@ Everything a server owner changes is in `config.lua`. Text is in `locales/en.lua
 | `Config.Categories` | The place categories on the map, with the blip sprites that fall in each. |
 | `Config.Minimap` | The 3D minimap: `enabled`, `default` (on for new players), `fps`, and the zoom on foot, driving, and at speed. |
 | `Config.Music`, `Config.MuffleScene`, `Config.BlurScale` | Pause music, the audio scene that muffles the world, and how strong the blur is. |
+
+## Postals
+
+Cortex Pause does not bundle a postal grid. With `Config.Postals = 'auto'` in `config.lua`, it uses optional local `data/postals.json` first (`[]` by default), then any running resource declaring `postal_file` such as `nearest-postal` (including renamed copies and its selected OCRP, new, or old grid), and otherwise a single unambiguous client-listed postal JSON. Grids are never mixed.
+
+Set an explicit source or disable postals with `false`.
+
+```lua
+Config.Postals = { resource = 'my-hud', file = 'data/grid.json' }
+Config.Postals = { resource = 'my-hud', export = 'getPostals' }
+Config.Postals = { points = { ['0042'] = vec2(123.0, -456.0) } }
+Config.Postals = false
+```
+
+Explicit files must be client-listed, and client exports must return the full grid. JSON files accept an array with `code`, `x`, and `y`, or code-keyed coordinates including nested `coords` or `position`. Quote codes with leading zeros. A compass-only nearest-code export or texture still needs a matching coordinate list. Restart `cortex-pause` after edits.
+
+Players press `P` to open the 2D or 3D full map and zoom in for more codes. Clicking a postal label sets GPS, while `/` or `Ctrl+F` followed by a code and `Enter` sets a waypoint. Hovered or selected blips and route distance show the nearby postal. Nothing appears on the standard GTA map or HUD.
 
 ## For players
 
@@ -121,18 +138,18 @@ Cortex Pause is free and stays free. All Cortex scripts share one free library (
 
 | Police & Tactical | Economy & World | Core UI & Vehicles |
 | --- | --- | --- |
-| [**Cortex MDT**](https://gsdmods.com/scripts/cortex-mdt?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause-1-8): Full police MDT + Dispatch included free | [**Cortex Banking**](https://gsdmods.com/scripts/cortex-banking?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause-1-8): 4 banks, rebuilt 3D ATMs, cards, credit scores & loans | [**Cortex HUD**](https://gsdmods.com/scripts/cortex-hud?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause-1-8): HUD Studio with three built-in layouts |
-| [**Cortex PolCam**](https://gsdmods.com/scripts/cortex-polcam?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause-1-8): FLIR helicopter camera with tracking & ground link | [**Cortex Vending**](https://gsdmods.com/scripts/cortex-vending?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause-1-8): Player-owned vending machines with 105 3D products | [**Cortex Handling**](https://gsdmods.com/scripts/cortex-handling?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause-1-8): Live in-game vehicle handling editor & exporter |
-| [**Cortex Dispatch**](https://gsdmods.com/scripts/cortex-dispatch?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause-1-8): Live alerts, unit routing & panic calls | [**Cortex Caseboard**](https://gsdmods.com/scripts/cortex-caseboard?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause-1-8): Detective corkboards with red strings & 18 card types | [**Cortex Multicharacter**](https://gsdmods.com/scripts/cortex-multicharacter?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause-1-8): Character roster, dossier & ID registration |
-| [**Cortex Radar**](https://gsdmods.com/scripts/cortex-radar?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause-1-8): Handheld 3D police radar gun | [**Cortex Whiteboard**](https://gsdmods.com/scripts/cortex-whiteboard?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause-1-8): 28 drawable boards with city maps & physics | [**Cortex Rewind**](https://gsdmods.com/scripts/cortex-rewind?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause-1-8): Forza-style vehicle rewind in FiveM |
-| [**Cortex Arges**](https://gsdmods.com/scripts/cortex-arges?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause-1-8) · [**Radio**](https://gsdmods.com/scripts/cortex-radio?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause-1-8) · [**SceneKit**](https://gsdmods.com/scripts/cortex-scenekit?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause-1-8) | [**Cortex Computer**](https://gsdmods.com/scripts/cortex-computer?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause-1-8): In-world playable computers & monitors | [**Cortex Chat**](https://gsdmods.com/scripts/cortex-chat?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause-1-8) · [**Spawn**](https://gsdmods.com/scripts/cortex-spawn?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause-1-8) · [**Emote Studio**](https://gsdmods.com/scripts/cortex-emote-studio?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause-1-8) |
+| [**Cortex MDT**](https://gsdmods.com/scripts/cortex-mdt?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause-1-9): Full police MDT + Dispatch included free | [**Cortex Banking**](https://gsdmods.com/scripts/cortex-banking?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause-1-9): 4 banks, rebuilt 3D ATMs, cards, credit scores & loans | [**Cortex HUD**](https://gsdmods.com/scripts/cortex-hud?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause-1-9): HUD Studio with three built-in layouts |
+| [**Cortex PolCam**](https://gsdmods.com/scripts/cortex-polcam?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause-1-9): FLIR helicopter camera with tracking & ground link | [**Cortex Vending**](https://gsdmods.com/scripts/cortex-vending?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause-1-9): Player-owned vending machines with 105 3D products | [**Cortex Handling**](https://gsdmods.com/scripts/cortex-handling?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause-1-9): Live in-game vehicle handling editor & exporter |
+| [**Cortex Dispatch**](https://gsdmods.com/scripts/cortex-dispatch?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause-1-9): Live alerts, unit routing & panic calls | [**Cortex Caseboard**](https://gsdmods.com/scripts/cortex-caseboard?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause-1-9): Detective corkboards with red strings & 18 card types | [**Cortex Multicharacter**](https://gsdmods.com/scripts/cortex-multicharacter?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause-1-9): Character roster, dossier & ID registration |
+| [**Cortex Radar**](https://gsdmods.com/scripts/cortex-radar?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause-1-9): Handheld 3D police radar gun | [**Cortex Whiteboard**](https://gsdmods.com/scripts/cortex-whiteboard?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause-1-9): 28 drawable boards with city maps & physics | [**Cortex Rewind**](https://gsdmods.com/scripts/cortex-rewind?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause-1-9): Forza-style vehicle rewind in FiveM |
+| [**Cortex Arges**](https://gsdmods.com/scripts/cortex-arges?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause-1-9) · [**Radio**](https://gsdmods.com/scripts/cortex-radio?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause-1-9) · [**SceneKit**](https://gsdmods.com/scripts/cortex-scenekit?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause-1-9) | [**Cortex Computer**](https://gsdmods.com/scripts/cortex-computer?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause-1-9): In-world playable computers & monitors | [**Cortex Chat**](https://gsdmods.com/scripts/cortex-chat?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause-1-9) · [**Spawn**](https://gsdmods.com/scripts/cortex-spawn?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause-1-9) · [**Emote Studio**](https://gsdmods.com/scripts/cortex-emote-studio?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause-1-9) |
 
 ### Save with Bundles (One-Time or All-Access)
 
-- [**Cortex Complete**](https://gsdmods.com/scripts/cortex-complete?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause-1-8): One-time lifetime bundle, no subscription.
-- [**Cortex LEO Kit**](https://gsdmods.com/scripts/cortex-leo-kit?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause-1-8): Complete unified police stack (`MDT`, `Dispatch`, `PolCam`, `Radar`, `ALPR`, `Arges`, `Radio`, `SceneKit`, `Caseboard`, `Whiteboard`, `Flashlight`, `Binoculars`).
-- [**Cortex Interface Kit**](https://gsdmods.com/scripts/cortex-interface-kit?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause-1-8): Complete core UI stack (`HUD`, `Chat`, `Spawn`, `Multicharacter`, `Loading Screen`).
-- [**Cortex All-Access**](https://gsdmods.com/scripts/cortex-all-access?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause-1-8): Every current paid script + every future release on day one.
+- [**Cortex Complete**](https://gsdmods.com/scripts/cortex-complete?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause-1-9): One-time lifetime bundle, no subscription.
+- [**Cortex LEO Kit**](https://gsdmods.com/scripts/cortex-leo-kit?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause-1-9): Complete unified police stack (`MDT`, `Dispatch`, `PolCam`, `Radar`, `ALPR`, `Arges`, `Radio`, `SceneKit`, `Caseboard`, `Whiteboard`, `Flashlight`, `Binoculars`).
+- [**Cortex Interface Kit**](https://gsdmods.com/scripts/cortex-interface-kit?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause-1-9): Complete core UI stack (`HUD`, `Chat`, `Spawn`, `Multicharacter`, `Loading Screen`).
+- [**Cortex All-Access**](https://gsdmods.com/scripts/cortex-all-access?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause-1-9): Every current paid script + every future release on day one.
 
 ### All Free Cortex Scripts on GitHub
 

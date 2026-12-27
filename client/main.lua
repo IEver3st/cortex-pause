@@ -579,6 +579,7 @@ end)
 
 RegisterNUICallback('pauseReady', function(_, cb)
     nuiReady = true
+    PausePostals.ready()
     syncDriftMountain()
     PauseMinimap.ready()
     PauseLook.push()

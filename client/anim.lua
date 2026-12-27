@@ -49,8 +49,8 @@ local activeAnim = nil
 local token = 0
 
 local function isCuffedState()
-    if not LocalPlayer or not LocalPlayer.state then return false end
-    local st = LocalPlayer.state
+    local st = LocalPlayer and LocalPlayer.state
+    if not st then return false end
     return st.isHandcuffed == true or st.cuffed == true or st.isDead == true
 end
 
