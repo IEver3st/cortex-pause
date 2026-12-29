@@ -12,6 +12,11 @@ local SURVEY = { 6, 7 }
 local HELD = { [6] = { [60] = true, [67] = true }, [7] = true }
 local DISPLAY = { [56] = true, [57] = true, [58] = true, [61] = true }
 local RESTART = { [6] = { [68] = true, [69] = true, [74] = true, [75] = true, [86] = true } }
+local SOURCES = {
+    [72] = { item = 83, count = 4 }, [80] = { item = 83, count = 4 }, [75] = { item = 71 }, [86] = { item = 71 },
+    [85] = { item = 70 }, [87] = { item = 79 },
+    [76] = { labels = { 'GFX_SHARP', 'GFX_SOFT', 'GFX_SOFTER', 'GFX_SOFTEST', 'GFX_AMD', 'GFX_NVIDIA' } },
+}
 local SWITCH = { pane = 6, item = 62 }
 local ORDER = {
     { 68, 69, 70, 76, 71, 72, 73, 74, 75, 86, 87, 88, 83, 84, 85 },
@@ -125,7 +130,7 @@ for _, entry in ipairs(GAME) do
         DRIVEN[#DRIVEN + 1] = row
     end
 end
-PauseGame.rows(DRIVEN, { held = HELD, display = DISPLAY, switch = SWITCH, restart = RESTART })
+PauseGame.rows(DRIVEN, { held = HELD, display = DISPLAY, switch = SWITCH, restart = RESTART, sources = SOURCES })
 
 local sampleToken = 0
 local isOpen = function() return false end

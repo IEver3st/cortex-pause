@@ -277,7 +277,7 @@ local function close(handoff)
     PauseData.releaseHeadshot()
     nextOpenAt = GetGameTimer() + 300
     armed199, armed200 = false, false
-    PlaySoundFrontend(-1, 'BACK', 'HUD_FRONTEND_DEFAULT_SOUNDSET', true)
+    PlaySoundFrontend(-1, 'BACK', 'CORTEX_PAUSE_SOUNDSET', true)
     publishState()
 end
 
@@ -383,7 +383,7 @@ end
 local function open(target, opts)
     if not alive or mode ~= 'closed' or GetGameTimer() < nextOpenAt or busy() then return false end
     if not nuiReady then return false end
-    PlaySoundFrontend(-1, 'SELECT', 'HUD_FRONTEND_DEFAULT_SOUNDSET', true)
+    PlaySoundFrontend(-1, 'SELECT', 'CORTEX_PAUSE_SOUNDSET', true)
     if target == 'map' then
         openMap(true, opts)
     else
@@ -488,7 +488,7 @@ local function openLibrary()
     publishState()
     local ok, opened = pcall(function() return exports['cortex-lib']:openSettingsMenu() end)
     if not ok or opened == false then
-        PlaySoundFrontend(-1, 'ERROR', 'HUD_FRONTEND_DEFAULT_SOUNDSET', true)
+        PlaySoundFrontend(-1, 'ERROR', 'CORTEX_PAUSE_SOUNDSET', true)
         returnFromLibrary()
     end
 end
@@ -535,7 +535,7 @@ local function openSettingsDirect()
         direct = false
         return nil
     end
-    PlaySoundFrontend(-1, 'SELECT', 'HUD_FRONTEND_DEFAULT_SOUNDSET', true)
+    PlaySoundFrontend(-1, 'SELECT', 'CORTEX_PAUSE_SOUNDSET', true)
     return true
 end
 
@@ -567,8 +567,22 @@ local function syncDriftMountain()
     return active
 end
 
+local function pushPrefs()
+    if not nuiReady or GetResourceState('cortex-lib') ~= 'started' then return end
+    local ok, scale, textSize = pcall(function()
+        local api = exports['cortex-lib']
+        return api:getSetting('uiScale'), api:getSetting('textSize')
+    end)
+    if ok then SendNUIMessage({ action = 'pause:prefs', data = { scale = tonumber(scale), textSize = textSize } }) end
+end
+
+AddEventHandler('cortex-lib:settingChanged', function(key, _, tab)
+    if (key == 'uiScale' or key == 'textSize') and (tab == nil or tab == 'cortex') then pushPrefs() end
+end)
+
 AddEventHandler('onClientResourceStart', function(resource)
     if nuiReady and resource == driftResource() then syncDriftMountain() end
+    if resource == 'cortex-lib' then pushPrefs() end
 end)
 
 AddEventHandler('onClientResourceStop', function(resource)
@@ -579,6 +593,7 @@ end)
 
 RegisterNUICallback('pauseReady', function(_, cb)
     nuiReady = true
+    pushPrefs()
     PausePostals.ready()
     syncDriftMountain()
     PauseMinimap.ready()
@@ -749,7 +764,7 @@ end)
 RegisterNUICallback('pauseSound', function(data, cb)
     local sounds = { move = 'NAV_UP_DOWN', select = 'SELECT', back = 'BACK', tab = 'NAV_LEFT_RIGHT' }
     local name = type(data) == 'table' and sounds[data.sound]
-    if name and mode ~= 'closed' then PlaySoundFrontend(-1, name, 'HUD_FRONTEND_DEFAULT_SOUNDSET', true) end
+    if name and mode ~= 'closed' then PlaySoundFrontend(-1, name, 'CORTEX_PAUSE_SOUNDSET', true) end
     cb({ ok = true })
 end)
 

@@ -2,13 +2,13 @@
 
 [![Cortex Pause](https://raw.githubusercontent.com/IEver3st/gsd-tebex-media/main/heroes/pause.jpg)](https://gsdmods.com/scripts/cortex-pause?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause-1-9)
 
-**[Download Latest Release (v1.9.0)](https://github.com/IEver3st/cortex-pause/releases/latest)** · [Product Page](https://gsdmods.com/scripts/cortex-pause?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause-1-9) · [All Cortex Scripts](https://gsdmods.com/scripts?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause-1-9) · [Docs](https://gsdmods.com/docs?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause-1-9) · [Discord](https://discord.com/invite/gsdmods)
+**[Download Latest Release (v1.9.1)](https://github.com/IEver3st/cortex-pause/releases/latest)** · [Product Page](https://gsdmods.com/scripts/cortex-pause?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause-1-9) · [All Cortex Scripts](https://gsdmods.com/scripts?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause-1-9) · [Docs](https://gsdmods.com/docs?utm_source=github&utm_medium=readme&utm_campaign=cortex-pause-1-9) · [Discord](https://discord.com/invite/gsdmods)
 
 > The [Cortex Pause Free Use License](LICENSE) allows use on servers you own or administer, including commercial servers. Share the official link instead of redistributing files.
 >
 > **Free direct download, no Tebex checkout or Asset Escrow required.** Download the ready-to-drop `cortex-pause` zip from [GitHub Releases](https://github.com/IEver3st/cortex-pause/releases/latest) and extract `cortex-pause` into your FiveM `resources/` folder.
 
-Version 1.9.0
+Version 1.9.1
 
 A pause screen and native-geometry 3D city map built for roleplay servers. Escape opens a menu with your character, live server status, news, rules, guides, and settings over the world behind you; P opens a full 3D map of Los Santos with multi-level highways, bridges, 3D landmarks, 6 styles, custom waypoint colours, hover labels, an in-game admin Blip Manager, and full player and script job GPS routing. Out of the menu, an optional 3D minimap replaces the GTA radar.
 
@@ -92,7 +92,7 @@ Players press `P` to open the 2D or 3D full map and zoom in for more codes. Clic
 - **Character**: your portrait, ID card details, job, gang, licences, money, and pose picker. `Settings > Pause menu > Hide my money` keeps cash and bank off every page for streamers. Choose a pause animation (`Tourist map`, `Tablet`, `Phone`, `Clipboard`, or `Off`) under `Settings > Pause menu`.
 - **Server**: players online, your ID, uptime, department duty counts, links, and live Server News (with an in-game `Edit` button for admins).
 - **Help**: Guides and Rules tabs (both editable live in game for admins).
-- **Settings**: one searchable hub for Map settings (style, waypoint colour swatches and custom `#rrggbb`, 3D buildings, zoom speed, 3D minimap), GTA's own settings (graphics, display, audio, voice chat, camera, controls) with plain notes and a video memory meter, Cortex script settings from `cortex-lib`, and a visual keyboard for rebinding server keys with share-or-take conflict prompts.
+- **Settings**: one searchable hub for Map settings (style, waypoint colour swatches and custom `#rrggbb`, 3D buildings, zoom speed, 3D minimap), GTA's own settings (graphics, display, audio, voice chat, camera, controls) with plain notes and a video memory meter, Cortex script settings from `cortex-lib`, and a visual keyboard for rebinding server keys with share-or-take conflict prompts. Settings tabs are grouped under "Server scripts" and "GTA", and pressing G jumps to the last tab you had open in the other group unless you're searching.
 - Full controller support everywhere: d-pad moves, A selects, B goes back, bumpers switch tabs.
 
 ## For admins

@@ -3,7 +3,7 @@ PauseAnim = {}
 local RESOURCE = GetCurrentResourceName()
 local ANIM_FLAG = 49
 local ASSET_TIMEOUT_MS = 2000
-local MONITOR_MS = 250
+local MONITOR_MS = 150
 
 local MODES = { 'off', 'map', 'tablet', 'phone', 'clipboard' }
 local PRESETS = {
@@ -54,14 +54,17 @@ local function isCuffedState()
     return st.isHandcuffed == true or st.cuffed == true or st.isDead == true
 end
 
+local function isPlaced(ped)
+    if not DoesEntityExist(ped) or IsEntityDead(ped) then return false end
+    return not IsPedInAnyVehicle(ped, true) and not IsPedSwimming(ped) and not IsPedSwimmingUnderWater(ped)
+end
+
+local function isSteady(ped)
+    return not IsPedRagdoll(ped) and not IsPedFalling(ped) and not IsPedCuffed(ped)
+end
+
 local function canPlay(ped)
-    if not DoesEntityExist(ped) then return false end
-    if IsEntityDead(ped) then return false end
-    if IsPedInAnyVehicle(ped, true) then return false end
-    if IsPedSwimming(ped) or IsPedSwimmingUnderWater(ped) then return false end
-    if IsPedRagdoll(ped) or IsPedFalling(ped) then return false end
-    if IsPedCuffed(ped) or isCuffedState() then return false end
-    return true
+    return isPlaced(ped) and isSteady(ped) and not isCuffedState()
 end
 
 local function loadDict(dict, mine)
@@ -231,19 +234,25 @@ function PauseAnim.start(mode)
         activeDict = preset.dict
         activeAnim = preset.anim
 
+        local turn = 0
         while activeMode == mode and token == mine do
             Wait(MONITOR_MS)
             if token ~= mine then return end
             local checkPed = PlayerPedId()
-            if not canPlay(checkPed) then
+            turn = turn % 3 + 1
+            local fine
+            if turn == 1 then
+                fine = isPlaced(checkPed)
+            elseif turn == 2 then
+                fine = isSteady(checkPed) and DoesEntityExist(activeProp)
+            else
+                fine = not isCuffedState()
+            end
+            if not fine then
                 PauseAnim.stop()
                 return
             end
-            if activeProp and activeProp ~= 0 and not DoesEntityExist(activeProp) then
-                PauseAnim.stop()
-                return
-            end
-            if activeDict and activeAnim and not IsEntityPlayingAnim(checkPed, activeDict, activeAnim, 3) then
+            if turn == 3 and not IsEntityPlayingAnim(checkPed, activeDict, activeAnim, 3) then
                 TaskPlayAnim(checkPed, activeDict, activeAnim, 3.0, 3.0, -1, ANIM_FLAG, 0.0, false, false, false)
             end
         end

@@ -2,6 +2,21 @@
 
 All notable changes to cortex-pause are listed here. Versions follow semantic versioning.
 
+## 1.9.1 (2026-12-29)
+
+### Changed
+- A spinning circle now appears on a GTA setting's row while the game applies it, replacing the "Updating graphics" text line.
+- Texture, Shader, Particles, Grass Quality and Post FX now show a "Restarts GTA" tag in the Graphics list as well as the side panel, and players are still asked before GTA restarts.
+- On the Graphics page, Soft Shadows, Reflection MSAA, MSAA, Grass Quality, Post FX and Tessellation now show their position (such as 2 / 6) and list every option in the side panel; Depth of field is now an on/off switch.
+- Split the Settings tabs into "Server scripts" and "GTA" groups and added the G shortcut to jump to the last open tab in each, with no config changes required.
+
+### Fixed
+- "Interface size" now resizes the pause menu, settings and map from 80% to 130%, where previously only the number changed.
+- The pause menu now uses the "Text size", "Surface opacity" and "Motion" settings too.
+- On 4:3 screens, the logo in the Tabbed design no longer sits under the Q key.
+- Changing a GTA setting (graphics, display, audio and so on) from the Cortex settings page no longer plays GTA's menu beeps on top of Cortex sounds.
+- If GTA refuses a change or doesn't respond, any GTA setting now reverts to its real value with a "Not applied" tag instead of leaving an unconfirmed value on screen.
+
 ## 1.9.0 (2026-12-26)
 
 ### Added

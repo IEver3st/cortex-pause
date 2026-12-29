@@ -2,6 +2,7 @@ PauseMap = {}
 
 local RESOURCE = GetCurrentResourceName()
 local FEED_MS = 1000
+local PAUSE_GUARD_MS = 100
 local SCAN_MS = 2000
 local MAX_SPRITE = 966
 local BLIPS_PER_SPRITE = 400
@@ -147,11 +148,11 @@ local function gather(sliced)
         end
         for i = 1, size do
             local blip = handles[i]
-            if sliced and i % 6 == 0 then
+            if sliced and i % 4 == 0 then
                 Wait(0)
                 if sliced ~= refreshToken then return end
             end
-            if (not sliced or i < 6 or (DoesBlipExist(blip) and GetBlipSprite(blip) == sprite))
+            if (not sliced or i < 4 or (DoesBlipExist(blip) and GetBlipSprite(blip) == sprite))
                 and not (PauseBlips and PauseBlips.isManagedHandle(blip))
                 and not HIDDEN_DISPLAYS[GetBlipInfoIdDisplay(blip)] and GetBlipAlpha(blip) > 0 then
                 local coords = GetBlipInfoIdCoord(blip)
@@ -230,7 +231,7 @@ local function locationsChanged(token)
         or GetNumberOfActiveBlips() ~= activeCount then return true end
     local snapshot = observed
     for i = 1, #snapshot, 2 do
-        if i % 36 == 35 then
+        if i % 24 == 23 then
             Wait(0)
             if token ~= refreshToken then return false end
         end
@@ -367,6 +368,8 @@ local function refreshBlips()
     local token = {}
     refreshToken = token
     CreateThread(function()
+        Wait(0)
+        if refreshToken ~= token then return end
         if not locationsChanged(token) then
             if refreshToken == token then refreshToken = nil end
             return
@@ -573,6 +576,7 @@ function PauseMap.open(onExit, generation, key, opts)
         local disableFrontend, disableFiring = DisableFrontendThisFrame, DisablePlayerFiring
         local paused, keyboard, timer = IsPauseMenuActive, IsUsingKeyboard, GetGameTimer
         local nextFeed = GetGameTimer() + FEED_MS
+        local nextGuard = 0
         local lastPose = data.pose
         local lastWp = data.waypoint
         local lastRouteKind = data.routeKind
@@ -585,9 +589,12 @@ function PauseMap.open(onExit, generation, key, opts)
             disableControls(2)
             disableFrontend()
             disableFiring(player, true)
-            if paused() then SetFrontendActive(false) end
             if not keyboard(2) then pad() else padHeld = nil end
             local now = timer()
+            if now >= nextGuard then
+                nextGuard = now + PAUSE_GUARD_MS
+                if paused() then SetFrontendActive(false) end
+            end
             if now >= nextFeed or lastSignature == nil then
                 nextFeed = now + FEED_MS
                 local next = PauseMap.feed(false)

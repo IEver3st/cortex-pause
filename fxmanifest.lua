@@ -4,7 +4,7 @@ lua54 'yes'
 
 author 'GSDMODS/CORTEX'
 description 'Cortex Pause: a modern pause screen, 3D city map and settings hub'
-version '1.9.0'
+version '1.9.1'
 
 shared_scripts {
     'config.lua',
@@ -42,7 +42,10 @@ files {
     'web/dist/index.html',
     'web/dist/assets/*',
     'web/dist/map/*',
+    'audio/*.rel',
 }
+
+data_file 'AUDIO_SOUNDDATA' 'audio/cortex_pause_sounds.dat'
 
 dependency 'cortex-lib'
 

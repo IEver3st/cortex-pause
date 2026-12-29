@@ -48,6 +48,8 @@ local NOTICE_ALERT = 2055607490
 local NOTICE_WAIT = 150
 local RESTART_ALERT = 635308749
 local RESTART_WAIT = 30000
+local HUSH_SCENE = 'MUTES_FRONTEND_SCENE'
+local HUSH_LINGER = 500
 
 local rows = {}
 local queue = {}
@@ -76,6 +78,7 @@ local survey = {}
 local retried = {}
 local toggle = nil
 local words = nil
+local sources, lists = {}, {}
 local memory = nil
 local reader = nil
 local attached = false
@@ -93,6 +96,7 @@ local idle = false
 local modal = false
 local guest = nil
 local driver
+local hushed = false
 
 local function yes(value)
     return value == true or value == 1
@@ -108,6 +112,27 @@ local function ours()
 end
 
 local escape
+
+local function unhush()
+    if not hushed then return end
+    hushed = false
+    StopAudioScene(HUSH_SCENE)
+end
+
+local function hush()
+    if hushed then return end
+    hushed = true
+    StartAudioScene(HUSH_SCENE)
+    CreateThread(function()
+        local quietUntil = GetGameTimer() + HUSH_LINGER
+        while hushed do
+            local now = GetGameTimer()
+            if opened or ours() then quietUntil = now + HUSH_LINGER
+            elseif now >= quietUntil then unhush() end
+            Wait(50)
+        end
+    end)
+end
 
 local function shut(teardown)
     local stuck = opened and (calibrating or modal)
@@ -237,6 +262,7 @@ local function apply(key)
         local shown = alert()
         if shown ~= APPLY_ALERT and shown ~= KEEP_ALERT then return false end
         if shown == KEEP_ALERT and not ask(key, true) then
+            if rows[key] then rows[key].declined = true end
             if yes(IsWarningMessageActive()) and alert() == KEEP_ALERT then answer(CANCEL) end
             return false
         end
@@ -286,6 +312,7 @@ local function ensureOpen()
     while yes(IsPauseMenuActive()) and GetGameTimer() - closing < CLOSE_TIMEOUT do Wait(50) end
     if not wanted or yes(IsPauseMenuActive()) then return false end
     opened = true
+    hush()
     ActivateFrontendMenu(MENU, false, -1)
     local started = GetGameTimer()
     while opened and wanted and GetGameTimer() - started < READY_TIMEOUT do
@@ -543,7 +570,19 @@ local function barred(pane, item)
     return rule == true or (type(rule) == 'table' and rule[item] == true)
 end
 
+local function expand(record)
+    local list = #record.options == 1 and lists[record.item]
+    if not list then return end
+    for at, option in ipairs(list) do
+        if option == record.options[1] then
+            record.value, record.options = at - 1, list
+            return
+        end
+    end
+end
+
 local function absorb(row, record)
+    expand(record)
     row.index = record.index
     row.enabled = record.enabled
     if record.type == ROW_LEVEL then
@@ -565,6 +604,19 @@ local function adopt(pane, list)
         for _, record in ipairs(list) do
             if record.item == toggle.item and #record.options >= 2 then words = { record.options[1], record.options[2] } end
         end
+    end
+    local full = {}
+    for _, record in ipairs(list) do
+        if #record.options > 1 then full[record.item] = record.options end
+    end
+    for _, record in ipairs(list) do
+        local source = sources[record.item]
+        local options = source and full[source.item]
+        if source and source.labels then
+            options = {}
+            for at, label in ipairs(source.labels) do options[at] = GetLabelText(label) end
+        end
+        if options then lists[record.item] = { table.unpack(options, 1, source.count or #options) } end
     end
     for _, record in ipairs(list) do
         local own = claimed[pane] and claimed[pane][record.item]
@@ -741,10 +793,12 @@ local function tune(row, key)
         absorb(row, record)
         local way
         if row.kind == 'step' then way = job.step or 0 else way = (job.value or row.value) - row.value end
+        local loop = lists[row.item]
+        if loop and row.kind ~= 'step' and math.abs(way) * 2 > #loop then way = -way end
         if way == 0 then return true, touched end
         if selection() ~= row.item or not record.enabled then return false, touched end
         if row.display and (not preview or preview.decision == false) then return false, touched end
-        if not press(way < 0 and LEFT or RIGHT, row.kind == 'step', true) then return false, touched end
+        if not press(way < 0 and LEFT or RIGHT, loop ~= nil or row.kind == 'step', true) then return false, touched end
         presses = presses + 1
         local deadline = GetGameTimer() + VALUE_WAIT
         local now = line(row.index)
@@ -756,6 +810,11 @@ local function tune(row, key)
         if row.kind == 'flag' and acknowledge(row.notice and WARNING_WAIT or NOTICE_WAIT) then row.notice = true end
         if now and now ~= text then
             stalls, touched = 0, true
+            local moved = loop and row.kind ~= 'step' and parse(now, row.index)
+            if moved then
+                expand(moved)
+                if #moved.options < 2 or (moved.value - row.value) % #loop ~= (way < 0 and #loop - 1 or 1) then lists[row.item], sources[row.item] = nil, nil end
+            end
             if row.kind == 'step' and latest and latest.step then
                 latest.step = latest.step - (way < 0 and -1 or 1)
                 local updated = parse(now, row.index)
@@ -786,8 +845,11 @@ local function commit(row, key)
             return false
         end
         if yes(IsWarningMessageActive()) then
-            if alert() == RESTART_ALERT then row.restart = true else row.refused = true end
-            if row.restart and row.scan and ask(key) then
+            local restart = alert() == RESTART_ALERT
+            if restart then row.restart = true else row.refused = true end
+            local agreed = restart and row.scan and ask(key)
+            row.declined = restart and not agreed or nil
+            if agreed then
                 for _ = 1, 3 do
                     if alert() ~= RESTART_ALERT then break end
                     consent = true
@@ -841,6 +903,7 @@ local function editDisplay(row, key)
         ok = commit(row, key)
     else
         if touched and opened and where == row.pane then toList() end
+        row.declined = ok or row.declined
         ok = false
     end
     if not ok then row.value = before end
@@ -863,6 +926,7 @@ end
 
 local function run(key)
     local row = rows[key]
+    row.declined = nil
     for _ = 1, 2 do
         if not wanted then return false end
         if ensureOpen() and direct(row, key) then return true end
@@ -898,7 +962,8 @@ report = function(key, job, ok, interim, staged)
     if not row then return end
     local value = read(row)
     if row.kind == 'flag' then value = value ~= 0 end
-    SendNUIMessage({ action = 'settings:game', data = { key = key, seq = job.seq, ok = ok, value = value, pending = interim == true,
+    SendNUIMessage({ action = 'settings:game', data = { key = key, seq = job.seq, value = value, pending = interim == true,
+        failed = not interim and not ok and not row.declined,
         staged = staged, memory = row.scan and memory or nil } })
 end
 
@@ -968,6 +1033,7 @@ end
 function PauseGame.rows(list, options)
     displayItems = options.display or {}
     rows, claimed, fenced, toggle, restarts = {}, {}, options.held or {}, options.switch, options.restart or {}
+    sources, lists = options.sources or {}, {}
     for _, row in ipairs(list) do
         if row.convar and row.pane and row.item and GetConvarInt(row.convar, MISSING) ~= MISSING then
             rows[row.key] = row
@@ -1069,6 +1135,7 @@ function PauseGame.handover(pane)
             wanted, opened, where, listAt, itemAt, pending, attached = false, false, nil, nil, nil, nil, false
             queue, order, survey, tasks, modal = {}, {}, {}, {}, false
             if guest then guest.shut(true) end
+            unhush()
             return true
         end
         shut()
@@ -1084,6 +1151,7 @@ function PauseGame.stop()
     if (opened or ours()) and not kept() then SetFrontendActive(false) end
     opened, attached, modal = false, false, false
     if guest then guest.shut(true) end
+    unhush()
 end
 
 driver = {
