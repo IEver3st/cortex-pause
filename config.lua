@@ -29,6 +29,7 @@ Config.Postals = 'auto'
 
 Config.Map = {
     driftMountain = 'KC_3_KushPark',
+    roxwood = 'amb-roxwood',
     style = 'auto',
     waypointColor = 'accent',
     buildings = true,

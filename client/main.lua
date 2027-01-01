@@ -554,16 +554,36 @@ local function settingsCall(data)
     return current(data, 'settings')
 end
 
-local function driftResource()
-    local resource = Config.Map and Config.Map.driftMountain
-    if resource == nil then return 'KC_3_KushPark' end
+local ADDON_MAPS = {
+    { id = 'drift', setting = 'driftMountain', resource = 'KC_3_KushPark' },
+    { id = 'roxwood', setting = 'roxwood', resource = 'amb-roxwood',
+        bounds = { minX = -6500.0, minY = 5400.0, maxX = 1050.0, maxY = 9650.0 } },
+}
+
+local function addonResource(addon)
+    local resource = Config.Map and Config.Map[addon.setting]
+    if resource == nil then return addon.resource end
     return resource
 end
 
-local function syncDriftMountain()
-    local resource = driftResource()
-    local active = resource == true or (type(resource) == 'string' and GetResourceState(resource) == 'started')
-    SendNUIMessage({ action = 'map:driftMountain', data = { active = active } })
+local function isAddonResource(resource)
+    for _, addon in ipairs(ADDON_MAPS) do
+        if addonResource(addon) == resource then return true end
+    end
+    return false
+end
+
+local function syncAddonMaps(stopped)
+    local active, bounds = {}, {}
+    for _, addon in ipairs(ADDON_MAPS) do
+        local resource = addonResource(addon)
+        if resource == true or (type(resource) == 'string' and resource ~= stopped and GetResourceState(resource) == 'started') then
+            active[#active + 1] = addon.id
+            bounds[#bounds + 1] = addon.bounds
+        end
+    end
+    PauseMap.setAddonBounds(bounds, #active > 0)
+    SendNUIMessage({ action = 'map:addons', data = { active = active } })
     return active
 end
 
@@ -581,21 +601,19 @@ AddEventHandler('cortex-lib:settingChanged', function(key, _, tab)
 end)
 
 AddEventHandler('onClientResourceStart', function(resource)
-    if nuiReady and resource == driftResource() then syncDriftMountain() end
+    if nuiReady and isAddonResource(resource) then syncAddonMaps() end
     if resource == 'cortex-lib' then pushPrefs() end
 end)
 
 AddEventHandler('onClientResourceStop', function(resource)
-    if nuiReady and resource == driftResource() then
-        SendNUIMessage({ action = 'map:driftMountain', data = { active = false } })
-    end
+    if nuiReady and isAddonResource(resource) then syncAddonMaps(resource) end
 end)
 
 RegisterNUICallback('pauseReady', function(_, cb)
     nuiReady = true
     pushPrefs()
     PausePostals.ready()
-    syncDriftMountain()
+    syncAddonMaps()
     PauseMinimap.ready()
     PauseLook.push()
     cb({ ok = true })
@@ -860,7 +878,7 @@ end)
 PauseDebug = {
     mode = function() return mode end,
     ready = function() return nuiReady end,
-    syncDriftMountain = syncDriftMountain,
+    syncAddonMaps = syncAddonMaps,
     open = open,
     openMap = function() return open('map') end,
     close = close,

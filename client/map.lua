@@ -10,6 +10,7 @@ local WAYPOINT_SPRITE = 8
 local SKIP_SPRITES = { [6] = true, [7] = true, [8] = true, [9] = true, [10] = true }
 local HIDDEN_DISPLAYS = { [0] = true, [5] = true }
 local WORLD = { minX = -4200.0, minY = -4400.0, maxX = 4600.0, maxY = 8400.0 }
+local PLACE_REACH = { minX = -9000.0, minY = -9000.0, maxX = 9000.0, maxY = 12000.0 }
 local PAD_INPUTS = { { 188, 'up' }, { 187, 'down' }, { 189, 'left' }, { 190, 'right' },
     { 201, 'accept' }, { 202, 'back' }, { 205, 'prev' }, { 206, 'next' }, { 203, 'alt' } }
 local PAD_REPEATABLE = { [188] = true, [187] = true, [189] = true, [190] = true }
@@ -27,6 +28,8 @@ local ROUTE_END_GAP = 0.5
 local ROUTE_MOVE_GAP = 2.0
 local ROUTE_LEN_GAP = 12.0
 local WAYPOINT_FEEDS = { 250, 450, 700 }
+local DISTANCE_ASK_MS = 900
+local DISTANCE_KEEP_MS = 4000
 
 local session = nil
 local external = {}
@@ -45,8 +48,28 @@ local routeLen = nil
 local routeFound = false
 local prevWaypoint = nil
 
+local mapAreas = { WORLD }
+local addonsActive = false
+local distance = { id = 0, askedAt = -DISTANCE_ASK_MS }
+
+local function inArea(area, x, y)
+    return x >= area.minX and x <= area.maxX and y >= area.minY and y <= area.maxY
+end
+
 local function inWorld(x, y)
-    return x == x and y == y and x >= WORLD.minX and x <= WORLD.maxX and y >= WORLD.minY and y <= WORLD.maxY
+    for i = 1, #mapAreas do
+        if inArea(mapAreas[i], x, y) then return true end
+    end
+    return false
+end
+
+function PauseMap.setAddonBounds(bounds, active)
+    addonsActive = active
+    distance.metres = nil
+    mapAreas = { WORLD }
+    for _, area in ipairs(bounds) do mapAreas[#mapAreas + 1] = area end
+    scannedAt = -SCAN_MS
+    lastSignature = nil
 end
 
 local function hudColour(blip)
@@ -191,7 +214,7 @@ local function gather(sliced)
         end
     end
     for key, place in pairs(external) do
-        if GetResourceState(place.owner) == 'started' then
+        if inWorld(place.x, place.y) and GetResourceState(place.owner) == 'started' then
             local entry = {
                 id = 'place:' .. key,
                 x = place.x,
@@ -214,8 +237,10 @@ local function gather(sliced)
         local customList = PauseBlips.customEntries(areaOf)
         for i = 1, #customList do
             local entry = customList[i]
-            blips[#blips + 1] = entry
-            signature = hashEntry(signature, entry)
+            if inWorld(entry.x, entry.y) then
+                blips[#blips + 1] = entry
+                signature = hashEntry(signature, entry)
+            end
         end
     end
     if not sliced or refreshToken == sliced then
@@ -670,10 +695,36 @@ local function validColour(value)
     return type(value) == 'string' and value:match('^#%x%x%x%x%x%x$') ~= nil
 end
 
+exports('getRouteDistance', function(x, y)
+    if not addonsActive or type(x) ~= 'number' or type(y) ~= 'number' then return false end
+    local now = GetGameTimer()
+    if distance.x ~= x or distance.y ~= y then
+        distance.x, distance.y, distance.metres = x, y, nil
+        distance.id = distance.id + 1
+        distance.askedAt = now - DISTANCE_ASK_MS
+    end
+    if now - distance.askedAt >= DISTANCE_ASK_MS then
+        distance.askedAt = now
+        local coords = GetEntityCoords(PlayerPedId())
+        SendNUIMessage({ action = 'map:distance', data = {
+            id = distance.id, from = { x = coords.x, y = coords.y, z = coords.z }, to = { x = x, y = y },
+        } })
+    end
+    if distance.metres ~= nil and now - distance.answeredAt < DISTANCE_KEEP_MS then return distance.metres end
+    return nil
+end)
+
+RegisterNUICallback('mapDistance', function(data, cb)
+    cb({ ok = true })
+    if data.id ~= distance.id then return end
+    distance.metres = tonumber(data.metres) or false
+    distance.answeredAt = GetGameTimer()
+end)
+
 exports('addPlace', function(definition)
     if type(definition) ~= 'table' or not validId(definition.id) or type(definition.label) ~= 'string'
         or #definition.label == 0 or #definition.label > 64
-        or type(definition.x) ~= 'number' or type(definition.y) ~= 'number' or not inWorld(definition.x, definition.y) then
+        or type(definition.x) ~= 'number' or type(definition.y) ~= 'number' or not inArea(PLACE_REACH, definition.x, definition.y) then
         return false, 'invalid_place'
     end
     local owner = GetInvokingResource() or RESOURCE

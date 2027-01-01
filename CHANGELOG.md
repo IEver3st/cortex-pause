@@ -2,6 +2,18 @@
 
 All notable changes to cortex-pause are listed here. Versions follow semantic versioning.
 
+## 1.10.0 (2026-12-31)
+
+### Roxwood on the map
+Servers running Ambitioneers' Roxwood now get its roads, buildings, coastline and district names on the 2D and 3D pause map and the 3D minimap. GPS routes work between Los Santos and Roxwood in both directions. It turns on by itself while `amb-roxwood` is running. Hills and building heights are approximate, and Roxwood itself is a separate download.
+
+### Added
+- `Config.Map.roxwood`: set it to your resource's name if you renamed `amb-roxwood`, `true` to always show the map or `false` to turn it off. You only need to add it if you renamed the resource or want it off.
+- `getRouteDistance(x, y)` client export, so other scripts can show the road distance left on add-on maps.
+
+### Fixed
+- Admins can now place custom blips on add-on map areas outside San Andreas.
+
 ## 1.9.1 (2026-12-29)
 
 ### Changed

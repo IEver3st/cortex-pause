@@ -6,7 +6,7 @@ local MAX_BLIPS = 250
 local MAX_OVERRIDES = 250
 local MAX_SPRITE = 966
 local MAX_JOBS = 16
-local WORLD = { minX = -4200.0, maxX = 4600.0, minY = -4400.0, maxY = 8400.0, minZ = -1000.0, maxZ = 4000.0 }
+local WORLD = { minX = -9000.0, maxX = 9000.0, minY = -9000.0, maxY = 12000.0, minZ = -1000.0, maxZ = 4000.0 }
 local DEFAULT_COLOR = '#f0f0e9'
 
 local state = { blips = {}, overrides = {} }
