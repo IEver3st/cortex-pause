@@ -1,10 +1,11 @@
 fx_version 'cerulean'
 game 'gta5'
+game 'gta5enhanced'
 lua54 'yes'
 
 author 'GSDMODS/CORTEX'
 description 'Cortex Pause: a modern pause screen, 3D city map and settings hub'
-version '1.10.0'
+version '1.11.1'
 
 shared_scripts {
     'config.lua',

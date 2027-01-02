@@ -2,6 +2,20 @@
 
 All notable changes to cortex-pause are listed here. Versions follow semantic versioning.
 
+## 1.11.1 (2027-01-01)
+
+### Fixed
+- Closing Pause no longer leaves its page on top of other scripts' menus, which could block mouse clicks while the radar was hidden.
+
+## 1.11.0 (2027-01-01)
+
+### Changed
+- The Cfx package declares both Legacy and Enhanced.
+
+### Fixed
+- The minimap leaves other menus in control when Pause starts or closes.
+- Returning from settings leaves any newly opened menu in control.
+
 ## 1.10.0 (2026-12-31)
 
 ### Roxwood on the map

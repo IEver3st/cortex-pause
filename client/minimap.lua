@@ -10,10 +10,8 @@ local IDLE_LAYOUT_MS = 2500
 local FEED_MS = 1000
 local IDLE_MS = 400
 local WAKE_MS = 50
-local OPEN_LAYER = 2000
 local SEND_FPS_MIN = 20
 local SEND_FPS_MAX = 240
-local RADAR_LAYER = -10
 
 local alive = true
 local ready = false
@@ -187,43 +185,34 @@ RegisterNUICallback('mapPref', function(data, cb)
     cb({ ok = ok, prefs = PauseMinimap.mapPrefs() })
 end)
 
+local function dropLayer()
+    if layerOpen == true and SetNuiZindex then SetNuiZindex(0) end
+    layerOpen = false
+    nextLayout = 0
+    wakeUntil = GetGameTimer() + 1000
+end
+
 function PauseMinimap.layer(open, delayMs)
     layerToken = layerToken + 1
     if open then
         layerOpen = true
-        if SetNuiZindex then pcall(SetNuiZindex, OPEN_LAYER) end
         return
     end
     local token = layerToken
     local waitMs = tonumber(delayMs) or 0
     if waitMs > 0 then
         SetTimeout(waitMs, function()
-            if token == layerToken then
-                layerOpen = false
-                nextLayout = 0
-                wakeUntil = GetGameTimer() + 1000
-                if SetNuiZindex then pcall(SetNuiZindex, RADAR_LAYER) end
-            end
+            if token == layerToken then dropLayer() end
         end)
         return
     end
-    layerOpen = false
-    nextLayout = 0
-    wakeUntil = GetGameTimer() + 1000
-    if SetNuiZindex then pcall(SetNuiZindex, RADAR_LAYER) end
+    dropLayer()
 end
 
 local menuOpen = false
 AddEventHandler('cortex-pause:changed', function(mode)
     menuOpen = mode ~= 'closed'
 end)
-
-local function holdLayer()
-    if layerOpen ~= true and not menuOpen and not PauseMap.isOpen() then
-        layerOpen = false
-        if SetNuiZindex then pcall(SetNuiZindex, RADAR_LAYER) end
-    end
-end
 
 function PauseMinimap.ready()
     PauseMinimap.layer(LocalPlayer.state.cortexPauseOpen == true or PauseMap.isOpen())
@@ -365,7 +354,6 @@ CreateThread(function()
         end
         local focused = IsNuiFocused()
         if wasFocused and not focused then
-            holdLayer()
             nextLayout = 0
             wakeUntil = now + 1000
         end
@@ -393,7 +381,6 @@ CreateThread(function()
                 if resized then lx = nil end
                 quietHud(current ~= nil)
                 northHud(current ~= nil and prefs.minimapNorthUp == true)
-                holdLayer()
                 if current ~= nil and current.shown then
                     wakeUntil = 0
                     nextLayout = now + (wasVisible and not resized and hudStarted and SETTLED_LAYOUT_MS or LAYOUT_MS)
@@ -409,7 +396,7 @@ CreateThread(function()
                 if not wasVisible or now >= nextFeed then
                     nextFeed = now + FEED_MS + (wasVisible and 0 or 100)
                     if not wasVisible then
-                        holdLayer()
+                        if SetNuiZindex then SetNuiZindex(0) end
                         PauseMap.forget()
                     end
                     local feed = PauseMap.feed(false)
@@ -506,7 +493,6 @@ AddEventHandler('onClientResourceStart', function(resource)
         if promptOn then hudPrompt(promptOn, promptLift, true) end
         if hudQuiet then quietHud(hudQuiet, true) end
         if hudNorth then northHud(hudNorth, true) end
-        holdLayer()
     end)
 end)
 

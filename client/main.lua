@@ -449,9 +449,10 @@ local function openLanding(kind, pane)
                 close()
                 return
             elseif seen or GetGameTimer() - started > 3000 then
-                mode = 'closed'
                 SetTimeout(150, function()
-                    if alive and mode == 'closed' then resume(from) end
+                    if not alive or mode ~= 'landing' or generation ~= token then return end
+                    if occupied() then close(); return end
+                    resume(from)
                 end)
                 return
             end
@@ -467,7 +468,7 @@ local libraryToken = 0
 
 local function returnFromLibrary()
     if not alive or mode ~= 'library' then return end
-    if IsPauseMenuActive() and not PauseMap.isOpen() then close(); return end
+    if occupied() then close(); return end
     PauseBlur.renew()
     resume(libraryFrom)
 end
